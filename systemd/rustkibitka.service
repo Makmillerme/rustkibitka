@@ -1,0 +1,40 @@
+[Unit]
+Description=FarmKibitka Rust Dedicated (Carbon)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rustkibitka
+Group=rustkibitka
+WorkingDirectory=/opt/rustkibitka
+EnvironmentFile=/opt/rustkibitka/.env
+# carbon.sh sources Doorstop (LD_PRELOAD); do not ExecStart RustDedicated directly.
+ExecStart=/opt/rustkibitka/carbon.sh \
+  -batchmode \
+  -nographics \
+  +server.ip ${RUST_SERVER_IP} \
+  +server.port ${RUST_SERVER_PORT} \
+  +server.queryport ${RUST_QUERY_PORT} \
+  +rcon.ip ${RUST_RCON_IP} \
+  +rcon.port ${RUST_RCON_PORT} \
+  +rcon.password ${RUST_RCON_PASSWORD} \
+  +rcon.web ${RUST_RCON_WEB} \
+  +server.hostname "${RUST_HOSTNAME}" \
+  +server.description "${RUST_DESCRIPTION}" \
+  +server.maxplayers ${RUST_MAXPLAYERS} \
+  +server.worldsize ${RUST_WORLDSIZE} \
+  +server.seed ${RUST_SEED} \
+  +server.identity ${RUST_IDENTITY} \
+  +server.level "${RUST_LEVEL}" \
+  +server.saveinterval ${RUST_SAVE_INTERVAL} \
+  +server.tickrate ${RUST_TICKRATE}
+Restart=on-failure
+RestartSec=20
+TimeoutStartSec=0
+KillMode=control-group
+# Soft ceiling so site/bot keep RAM (no swap on this VPS).
+MemoryMax=8G
+
+[Install]
+WantedBy=multi-user.target

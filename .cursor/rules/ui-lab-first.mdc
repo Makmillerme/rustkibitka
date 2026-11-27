@@ -1,0 +1,32 @@
+---
+description: Перед UI-роботою перевіряти канон у UI Lab — без дублів і вигаданих примітивів
+alwaysApply: false
+---
+
+# UI Lab first — канон перед розробкою
+
+Перед будь-якою UI-зміною (кнопки, іконки, фільтри, меню, картки, відступи, скролбар) **спочатку** звіряйся з UI Lab, а не вигадуй новий вигляд.
+
+## Де дивитись
+
+- Сторінка: `/ui-lab` (locale-префікс за потреби)
+- Код: `components/dev/ui-lab*.tsx`, каталог секцій у `components/dev/ui-lab-catalog.ts`
+- Іконки: `components/dev/ui-lab-icons.tsx` — **react-icons** (`Lu*`), не Lucide npm-пакет як окремий дефолт
+- Примітиви: `components/ui/` + правило Shadcn First
+
+## Обовʼязково
+
+1. Знайти існуючий патерн у Lab (Button variants, Dropdown canon, filter, marks, icons).
+2. Перевикористати той самий компонент / іконку / className-канон.
+3. Якщо канону немає — **додати зразок у Lab**, потім перенести на продакшен-сторінку.
+4. Не плодити другі варіанти «майже того самого» (інший clear, інший outline, інший scrollbar).
+
+## Заборонено
+
+- Нові іконки / примітиви / меню «з голови», якщо вже є в Lab або `components/ui/`
+- Кастомні кнопки замість `Button` з `components/ui/button.tsx`
+- Ігнорувати Lab і дублювати логіку в одноразових компонентах
+
+## Стек-якір
+
+Деталі стеку: `mtruck-stack.mdc`. UI-інженерія: `.cursor/skills/ui-engineering/SKILL.md`.

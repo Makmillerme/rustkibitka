@@ -1,0 +1,40 @@
+# Secrets
+.env
+.env.*
+!.env.example
+**/*.pem
+**/rcon.password
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+!.vscode/extensions.json
+
+# Logs & local dumps
+*.log
+.cursor/debug-*.log
+server/logs/
+server/oxide/
+server/carbon/logs/
+
+# Rust / Steam runtime (never commit game binaries)
+server/steam/
+server/steamcmd/
+server/RustDedicated*
+server/RustDedicated_Data/
+server/carbon/managed/
+server/carbon/native/
+server/libdoorstop*
+server/Bundles/
+server/cfg/
+!server/cfg/.gitkeep
+
+# Node leftovers from copied .cursor tooling
+node_modules/
+
+# Serena local
+.serena/cache/
+.serena/.gitignore

@@ -1,0 +1,39 @@
+---
+description: Rust (Facepunch) dedicated server — цільовий стек rustkibitka
+alwaysApply: true
+---
+
+# rustkibitka — сервер Rust
+
+Це **не** Next.js репо. Правила з префіксом MTruck / shadcn / Prisma у цій папці `.cursor` — спадщина з іншого проєкту; **`alwaysApply: false`**, не застосовувати як стек цього репо.
+
+## Мета
+
+- Офіційний **Rust Dedicated Server** (Steam app `258550`) на VPS **Хостинг Україна** (той самий хост, що й прод-сайт).
+- Мод-фреймворк: **Carbon** (Oxide не ставити паралельно).
+- Перший режим: **ваніль** (Carbon без плагінів), далі — плагіни C# у цьому репо.
+
+## VPS (перевірено)
+
+- Хост: `173.242.62.135`, hostname `vps-60014`, **6 vCPU** AMD EPYC, **~12 GB RAM**, **~97 GB** диск (`/dev/sda1`), **swap немає**.
+- Провайдер: [ukraine.com.ua](https://www.ukraine.com.ua/vps/) — тариф **Shared CPU VPS 12G**.
+- PostgressOps: `/root/apps/PostgressOps` → бекенд для сайту (`mtruck_nextjs` тощо), **до Rust не чіпати**.
+
+## Де ставити Rust
+
+- Окремий префікс, напр. `/opt/rustkibitka` або `/srv/rustkibitka` — **не** в `/srv/mtruck/apps`.
+- Запуск: **systemd** + `carbon.sh` (не прямий `RustDedicated` без Doorstop).
+- Порти гри: UDP **28015** (+ query), RCON TCP **28016** лише localhost / allowlist.
+
+## Репозиторій
+
+- Конфіги, скрипти деплою, вихідники плагінів — тут.
+- Секрети (RCON, Steam, SSH) — тільки в `.env` на сервері / у панелі, **не в git**.
+
+## Обмеження по ресурсах на спільному VPS
+
+- RAM під Rust: орієнтир **6–8 GB** max, щоб лишились сайт + бот + Postgres (~0.5–0.7 GB idle зараз).
+- **Без swap** — не роздувати `maxplayers` / `worldsize` без моніторингу; ризик OOM для контейнерів.
+- Shared CPU: після вайпу слідкувати за середнім CPU у панелі провайдера.
+
+Не запускати `npm run dev` і не ініціалізувати Next.js у цьому репо без явного запиту.

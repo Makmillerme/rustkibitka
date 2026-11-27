@@ -1,0 +1,17 @@
+# Example Facepunch server.cfg fragments.
+# Prefer EnvironmentFile (.env) + launch args from systemd for secrets.
+# Copy ideas into server/identity/cfg/server.cfg on the VPS after first boot.
+
+server.hostname "FarmKibitka"
+server.description "Farm Kibitka — a house for farming"
+server.url ""
+server.headerimage ""
+server.maxplayers 40
+server.worldsize 3500
+server.identity "farmkibitka"
+server.saveinterval 300
+server.tickrate 30
+
+# Keep false until you intentionally publish;
+# listing also needs correct query ports / firewall.
+# server.secure true

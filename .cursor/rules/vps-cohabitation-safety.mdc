@@ -1,0 +1,30 @@
+---
+description: Спільний VPS — сайт, Telegram-бот, Postgres; Rust лише додаємо
+alwaysApply: true
+---
+
+# Безпека на спільному VPS
+
+На `173.242.62.135` уже працює **прод**:
+
+| Сервіс | Ознака |
+|--------|--------|
+| Сайт | Docker `mtrucklending`, nginx `:80`/`:443` → `127.0.0.1:3002` |
+| Telegram-бот | Docker `m-truck-bot` |
+| Postgres stack | `postgres`, `pgbouncer`, `pg_backup`, інші БД (`mtruck_nextjs`, …) |
+| Інше | `vmd-extractor` |
+
+## Заборонено без явної згоди користувача
+
+- `drop_database`, `drop_role`, `clean-install`, `docker rm/rmi/prune`, `systemctl stop/disable` для існуючих юнітів сайту/бота/Postgres.
+- Видалення або перезапис каталогів `/srv/mtruck/**`, томів Docker, даних `mtrucklending` / `m-truck-bot`.
+- Зміна nginx-конфігів, що ламає `experttravelsro.com` (або інші активні vhost).
+- Відкритий у світ RCON без firewall.
+
+## Дозволено
+
+- Read-only: `healthcheck_stack`, `run_healthcheck`, `list_databases`, `run_sql` (лише `SELECT`), SSH перегляд (`df`, `free`, `docker ps`, `ss`).
+- **Додавання**: новий каталог Rust, новий `systemd` unit, правила firewall **додатковими** портами для Rust.
+- Резервна копія в панелі Хостинг Україна перед першою інсталяцією Rust.
+
+Після кожної операції на VPS — короткий звіт: що перевірено, що змінено (якщо нічого — явно «нічого не змінював»).
