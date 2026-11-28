@@ -28,7 +28,8 @@ alwaysApply: true
 ## Репозиторій
 
 - Конфіги, скрипти деплою, вихідники плагінів — тут.
-- Секрети (RCON, Steam, SSH) — тільки в `.env` на сервері / у панелі, **не в git**.
+- Локальний Windows dedicated: `server/runtime/` (gitignore) + `deploy/local-*.ps1`.
+- Секрети (RCON, Steam, SSH) — `.env` на VPS / `.env.local` на ПК, **не в git**.
 
 ## Обмеження по ресурсах на спільному VPS
 

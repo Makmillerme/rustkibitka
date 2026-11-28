@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.local.example
 **/*.pem
 **/rcon.password
 
@@ -11,30 +12,32 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
-!.vscode/extensions.json
 
-# Logs & local dumps
+# Logs
 *.log
 .cursor/debug-*.log
-server/logs/
-server/oxide/
-server/carbon/logs/
 
-# Rust / Steam runtime (never commit game binaries)
-server/steam/
-server/steamcmd/
-server/RustDedicated*
-server/RustDedicated_Data/
-server/carbon/managed/
-server/carbon/native/
-server/libdoorstop*
-server/Bundles/
-server/cfg/
-!server/cfg/.gitkeep
-
-# Node leftovers from copied .cursor tooling
+# Accidental leftovers from MTruck copy
+components/
+lib/
+app/
+src/
 node_modules/
+.next/
+public/
 
-# Serena local
+# Local Windows Rust dedicated (Steam + Carbon binaries) — never commit
+server/runtime/
+server/steamcmd/
+
+# Heavy / local Cursor tooling from the other project
+.cursor/tools/
+.cursor/skills/
+.cursor/scripts/
 .serena/cache/
-.serena/.gitignore
+.serena/project.local.yml
+
+# Cursor temp / build
+.cursor/tmp*
+obj/
+

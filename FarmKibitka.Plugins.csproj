@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>CS0103;CS0246;CS0234;CS0012</NoWarn>
+    <!-- Stub project so Serena csharp_omnisharp can index plugins/*.cs. Oxide/Rust types resolve only at Carbon compile-time. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="plugins\**\*.cs" />
+  </ItemGroup>
+</Project>

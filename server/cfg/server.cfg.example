@@ -2,8 +2,8 @@
 # Prefer EnvironmentFile (.env) + launch args from systemd for secrets.
 # Copy ideas into server/identity/cfg/server.cfg on the VPS after first boot.
 
-server.hostname "FarmKibitka"
-server.description "Farm Kibitka — a house for farming"
+server.hostname "Hazyava Rust"
+server.description "Hazyava Rust — farm server"
 server.url ""
 server.headerimage ""
 server.maxplayers 40
@@ -15,3 +15,10 @@ server.tickrate 30
 # Keep false until you intentionally publish;
 # listing also needs correct query ports / firewall.
 # server.secure true
+
+# Local / godmode: buried spawn would otherwise climb InsideTerrain to kick (level 200).
+antihack.terrain_protection 0
+
+# Rust+ companion — also pass +app.port / +app.publicip on launch (see .env.local).
+# app.port 28082
+# app.publicip YOUR.PUBLIC.IP
