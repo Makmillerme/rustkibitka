@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Recycler Types", "FarmKibitka", "1.2.8")]
+    [Info("Farm Recycler Types", "FarmKibitka", "1.2.9")]
     [Description("Safe→Yellow; light→Green; heavy→Red; spawn missing monument recyclers.")]
     public class FarmRecyclerTypes : RustPlugin
     {
@@ -332,17 +332,17 @@ namespace Oxide.Plugins
 
             int mask = LayerMask.GetMask("Terrain", "World", "Construction", "Default", "Deployed");
 
-            PlaceMode mode = PlaceMode.Land;
+            // Banned monuments (lab/silo/desert) never reach here — IsSpawnAllowedMonument filters them.
+            // Oil always uses TryGetLocalOffset above; Land uses wall-floor hunt.
             if (key.IndexOf("oilrig", StringComparison.Ordinal) >= 0
                 || key.IndexOf("offshore", StringComparison.Ordinal) >= 0)
-                mode = PlaceMode.Oil;
-            else if (key.IndexOf("underwater", StringComparison.Ordinal) >= 0)
-                mode = PlaceMode.Lab;
-            else if (key.IndexOf("missile", StringComparison.Ordinal) >= 0)
-                mode = PlaceMode.SiloGround;
+            {
+                PrintWarning("No MonumentsRecycler offset for oil key=" + key);
+                return false;
+            }
 
             Vector3 wallNormal;
-            if (TryFindWallFloor(mon, mode, mask, out pos, out wallNormal))
+            if (TryFindWallFloor(mon, mask, out pos, out wallNormal))
             {
                 Vector3 look = Vector3.Cross(Vector3.up, wallNormal);
                 if (look.sqrMagnitude < 0.01f)
@@ -355,7 +355,6 @@ namespace Oxide.Plugins
                 return true;
             }
 
-            // Last resort: side-offset ground snap (never ocean Y≈1 for oil/lab).
             Vector3 local = new Vector3(8f, 0f, 5f);
             try
             {
@@ -366,11 +365,6 @@ namespace Oxide.Plugins
             catch { /* default local */ }
 
             Vector3 world = mon.transform.TransformPoint(local);
-            if (mode == PlaceMode.Oil)
-                world.y = mon.transform.position.y + 25f;
-            else if (mode == PlaceMode.Lab)
-                return false; // do not spawn exterior hull recyclers
-
             RaycastHit hit;
             if (Physics.Raycast(world + Vector3.up * 40f, Vector3.down, out hit, 120f, mask))
                 pos = hit.point + Vector3.up * 0.05f;
@@ -383,8 +377,6 @@ namespace Oxide.Plugins
             rot = Quaternion.LookRotation(flat.normalized, Vector3.up);
             return true;
         }
-
-        private enum PlaceMode { Land, Oil, Lab, SiloGround }
 
         /// <summary>
         /// Monument-local offsets. Oil only: MonumentsRecycler (uMod VisEntities).
@@ -416,16 +408,17 @@ namespace Oxide.Plugins
             return false;
         }
 
-        private bool TryFindWallFloor(MonumentInfo mon, PlaceMode mode, int mask, out Vector3 pos, out Vector3 wallNormal)
+        /// <summary>Land monuments only: find floor near a wall. Oil uses TryGetLocalOffset.</summary>
+        private bool TryFindWallFloor(MonumentInfo mon, int mask, out Vector3 pos, out Vector3 wallNormal)
         {
             pos = Vector3.zero;
             wallNormal = mon.transform.forward;
             int wallMask = LayerMask.GetMask("World", "Construction", "Default", "Deployed");
 
-            float castFromY = mon.transform.position.y + (mode == PlaceMode.Lab ? 25f : 55f);
-            float castDist = mode == PlaceMode.Lab ? 100f : 100f;
-            int range = mode == PlaceMode.Lab ? 14 : 10;
-            int step = mode == PlaceMode.Lab ? 2 : 3;
+            float castFromY = mon.transform.position.y + 55f;
+            const float castDist = 100f;
+            const int range = 10;
+            const int step = 3;
 
             Vector3 best = Vector3.zero;
             Vector3 bestN = Vector3.zero;
@@ -445,7 +438,7 @@ namespace Oxide.Plugins
             for (int iz = -range; iz <= range; iz++)
             {
                 Vector3 local = new Vector3(ix * step, 0f, iz * step);
-                if ((mode == PlaceMode.Land || mode == PlaceMode.SiloGround) && local.sqrMagnitude < 36f)
+                if (local.sqrMagnitude < 36f)
                     continue;
 
                 Vector3 xz = mon.transform.TransformPoint(local);
@@ -480,50 +473,18 @@ namespace Oxide.Plugins
                         }
                     }
 
-                    bool ceiling = false;
-                    if (mode == PlaceMode.Lab)
-                    {
-                        RaycastHit ch;
-                        ceiling = Physics.Raycast(floor + Vector3.up * 0.3f, Vector3.up, out ch, 4.5f, wallMask);
-                    }
-
-                    bool accept;
-                    switch (mode)
-                    {
-                        case PlaceMode.Oil:
-                            // Upper decks only (helipad / top levels) — vanilla has none; modded convention.
-                            accept = y >= 35f && nearestWall <= 3.0f
-                                && (layer == "Construction" || layer == "Default" || layer == "World" || layer == "Deployed");
-                            break;
-                        case PlaceMode.Lab:
-                            // Never auto-spawn lab recyclers (vanilla has none; placement looks bad).
-                            accept = false;
-                            break;
-                        case PlaceMode.SiloGround:
-                            // Surface compound buildings (not deep shaft, not hatch lid).
-                            accept = y >= 16f && y <= 26f && nearestWall <= 3.0f
-                                && (layer == "Construction" || layer == "Default" || layer == "World");
-                            break;
-                        default:
-                            accept = nearestWall <= 3.2f
-                                && (layer == "Construction" || layer == "Default" || layer == "World" || layer == "Terrain");
-                            break;
-                    }
+                    bool accept = nearestWall <= 3.2f
+                        && (layer == "Construction" || layer == "Default" || layer == "World" || layer == "Terrain");
                     if (!accept) continue;
 
                     float score = 100f - nearestWall * 15f + enclose * 8f;
                     if (layer == "Construction") score += 25f;
                     if (layer == "Default") score += 15f;
-                    if (mode == PlaceMode.Oil) score += y * 3f; // prefer absolute top deck
-                    if (mode == PlaceMode.SiloGround) score += y * 2f;
-                    if (mode == PlaceMode.Land)
-                    {
-                        score += y * 0.5f;
-                        float distC = Vector3.Distance(
-                            new Vector3(floor.x, 0f, floor.z),
-                            new Vector3(mon.transform.position.x, 0f, mon.transform.position.z));
-                        score += Mathf.Clamp(distC, 0f, 40f) * 0.5f;
-                    }
+                    score += y * 0.5f;
+                    float distC = Vector3.Distance(
+                        new Vector3(floor.x, 0f, floor.z),
+                        new Vector3(mon.transform.position.x, 0f, mon.transform.position.z));
+                    score += Mathf.Clamp(distC, 0f, 40f) * 0.5f;
 
                     if (score > bestScore)
                     {

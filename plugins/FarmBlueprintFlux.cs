@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Oxide.Plugins
 {
     [Info("Farm Blueprint Flux", "FarmKibitka", "1.5.1")]
-    [Description("Page/book via /bpup + auto-combine (vanilla craft UI cannot show server recipes); BP recycler.")]
+    [Description("Page/book via /bpup + AutoCombine; optional Craft Menu at WB for UI recipes. Keep RegisterServerCraftRecipes=false.")]
     public class FarmBlueprintFlux : RustPlugin
     {
         private const string ShortFragment = "blueprintfragment";
@@ -35,9 +35,9 @@ namespace Oxide.Plugins
             public bool CraftInResourcesCategory = false;
             public bool CraftInMiscCategory = false;
             public bool AllowFragmentToPageCraft = false;
-            /// <summary>Register server-side recipes anyway (for craft.add); still not in client menu.</summary>
+            /// <summary>Never enable — vanilla client craft UI hides server ItemBlueprints. Use Craft Menu for WB UI.</summary>
             public bool RegisterServerCraftRecipes = false;
-            /// <summary>Auto-convert every 10 pages in player inventory into 1 book.</summary>
+            /// <summary>Auto-convert every PagesPerBook pages in inventory into 1 book (/bpup backup).</summary>
             public bool AutoCombinePages = true;
         }
 

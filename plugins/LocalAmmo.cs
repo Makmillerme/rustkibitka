@@ -3,8 +3,10 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
+    // LOCAL-DEV ONLY — do not deploy to VPS as a server feature.
+    // Used by FarmAdmTool (/admtool) when present; optional PluginReference.
     [Info("LocalAmmo", "FarmKibitka", "1.2.0")]
-    [Description("Admin infinite ammo + no reload via /lammo or FarmAdmTool /admtool")]
+    [Description("LOCAL-DEV: admin infinite ammo + no reload via /lammo or FarmAdmTool")]
     public class LocalAmmo : RustPlugin
     {
         // Opt-in: empty until /lammo or AdmToolSet(on).

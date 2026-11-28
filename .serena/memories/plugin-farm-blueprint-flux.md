@@ -1,5 +1,12 @@
-FarmBlueprintFlux v1.5.1
+# FarmBlueprintFlux
 
-Vanilla craft menu CANNOT show server-added ItemBlueprint recipes (client UI not synced — Oxide/uMod consensus). Page/book combine via /bpup + AutoCombinePages only.
-RegisterServerCraftRecipes/CraftInResources left false.
-Recycler BP + fragment→20 scrap unchanged.
+**Version:** 1.5.1
+
+## Books
+- `/bpup` + AutoCombinePages: PagesPerBook (default 10) page → 1 book.
+- Vanilla client craft UI cannot show server ItemBlueprints.
+- RegisterServerCraftRecipes / CraftIn* always forced false in LoadConfig.
+- Optional UI path: Codefling Craft Menu at WB (paid) — see `mem:paid-plugins-craft-serverpanel`.
+
+## Recycler
+Safezone/radtown efficiency + fragment scrap yield.

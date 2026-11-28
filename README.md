@@ -4,9 +4,9 @@ Dedicated **Rust** server configs, deploy scripts, and Carbon plugins.
 
 | | |
 |---|---|
-| **Hostname (browser name)** | `FarmKibitka` |
-| **Description** | Farm Kibitka — a house for farming |
-| **Mod framework** | Carbon (vanilla first — no plugins yet) |
+| **Hostname (browser name)** | `Hazyava` |
+| **Description** | (див. `server/cfg` / `.env.local`) |
+| **Mod framework** | Carbon + Farm* plugins |
 | **VPS** | Hosting Ukraine Shared CPU VPS 12G (`173.242.62.135`) — coexists with site + Telegram bot |
 | **Install path (VPS)** | `/opt/rustkibitka` |
 | **Local path (Windows)** | `server/runtime/` (gitignored) |
@@ -20,9 +20,13 @@ deploy/              # VPS shell scripts + local Windows *.ps1
 systemd/             # VPS unit template
 server/cfg/          # example cfg (tracked)
 server/runtime/      # local Steam+Rust+Carbon (gitignored binaries)
-plugins/             # Carbon C# plugins (later)
-docs/                # ops notes
+plugins/             # first-party Carbon C# (Farm*)
+third_party/paid/    # licensed Craft Menu / ServerPanel (.cs gitignored)
+docs/                # ops + paid-plugins setup
 ```
+
+Paid UI stack: [docs/paid-plugins/](docs/paid-plugins/) + `deploy/install-paid-plugins.ps1`.
+Local-only helpers: `LocalAmmo` / `LocalGod` — не на VPS як фічі.
 
 ## Safety
 

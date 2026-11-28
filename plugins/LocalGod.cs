@@ -1,10 +1,13 @@
 using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
+    // LOCAL-DEV ONLY — do not deploy to VPS as a server feature.
+    // Used by FarmAdmTool (/admtool) when present; optional PluginReference.
     [Info("LocalGod", "FarmKibitka", "1.2.0")]
-    [Description("God mode via /lgod or FarmAdmTool /admtool; terrain rescue on spawn")]
+    [Description("LOCAL-DEV: god mode via /lgod or FarmAdmTool; terrain rescue on spawn")]
     public class LocalGod : RustPlugin
     {
         private readonly HashSet<ulong> _gods = new HashSet<ulong>();

@@ -1,0 +1,18 @@
+{
+  "_comment": "Reference for Craft Menu web editor — not loaded as config. Match FarmBlueprintFlux PagesPerBook.",
+  "blueprint": {
+    "shortname": "blueprintbook",
+    "displayName": "Blueprint Book",
+    "category": "Resources",
+    "workbenchTier": 1,
+    "researchCost": 0,
+    "craftTimeSeconds": 10,
+    "ingredients": [
+      { "shortname": "blueprintpage", "amount": 10 }
+    ]
+  },
+  "permissions": {
+    "defaultGroup": "craftmenu.use"
+  },
+  "keepBackup": ["/bpup", "AutoCombinePages"]
+}

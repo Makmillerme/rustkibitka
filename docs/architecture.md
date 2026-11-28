@@ -28,6 +28,14 @@ Existing (do not touch):
 
 Defaults: `worldsize=3500`, `maxplayers=40`.
 
+## Plugin stack (local + VPS)
+
+- First-party: `plugins/Farm*.cs` (Carbon).
+- Books UI: **Craft Menu** (paid) — page→book at workbench; `/bpup` backup. See `docs/paid-plugins/`.
+- Server menu: **ServerPanel** (paid) — UA pages in `docs/paid-plugins/hazyava-menu-ua.md`.
+- Local-only: `LocalAmmo` / `LocalGod` — не деплоїти на VPS як фічі.
+- Paid `.cs` живуть у `third_party/paid/` (gitignore) → `deploy/install-paid-plugins.ps1`.
+
 ## Deploy flow (planned)
 
 1. Manual backup in Hosting Ukraine panel.

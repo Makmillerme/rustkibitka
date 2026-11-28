@@ -34,9 +34,15 @@ package-lock.json
 server/runtime/
 server/steamcmd/
 
+# Licensed Codefling .cs (Craft Menu, ServerPanel, …) — never commit
+third_party/paid/*.cs
+third_party/paid/**/*.cs
+
 # Heavy / local Cursor tooling from the other project
 .cursor/tools/
-.cursor/skills/
+.cursor/skills/*
+!.cursor/skills/strategic-planning/
+!.cursor/skills/strategic-planning/**
 .cursor/scripts/
 .cursor/tmp*
 .cursor/mcp.json
