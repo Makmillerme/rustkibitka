@@ -17,7 +17,7 @@ Thumbs.db
 *.log
 .cursor/debug-*.log
 
-# Accidental leftovers from MTruck copy
+# Accidental leftovers from MTruck / Node copy
 components/
 lib/
 app/
@@ -25,6 +25,10 @@ src/
 node_modules/
 .next/
 public/
+bin/
+obj/
+package.json
+package-lock.json
 
 # Local Windows Rust dedicated (Steam + Carbon binaries) — never commit
 server/runtime/
@@ -34,10 +38,10 @@ server/steamcmd/
 .cursor/tools/
 .cursor/skills/
 .cursor/scripts/
+.cursor/tmp*
+.cursor/mcp.json
 .serena/cache/
 .serena/project.local.yml
 
-# Cursor temp / build
-.cursor/tmp*
-obj/
-
+# Unused alternate branding exports (JPGs are canonical for server URLs)
+branding/*.png

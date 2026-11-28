@@ -1,42 +1,33 @@
 ---
-description: Пайплайн Plan+/plan → Agent+/serena; /docs, /audit, /ui-add; термінал, MCP
+description: Plan → Agent/Serena для rustkibitka (Carbon/Rust)
 alwaysApply: true
 ---
 
-# Робочий процес агента (рівень сіньйора)
+# Робочий процес агента
 
-Ти **сам** ініціюєш потрібні режими та команди. Користувач може нагадати `/plan`, `/serena`, `/docs`, `/audit`, `/ui-add`.
-
-Стек: [rust-server-stack.mdc](rust-server-stack.mdc). MTruck/shadcn-правила в `.cursor` — legacy, `alwaysApply: false`.
-
-## Документація та факти
-
-Не вигадуй сигнатури: код репо → офіційна дока **тієї версії** з `package.json` → `WebFetch` / `web_search`.
+Стек: [rust-server-stack.mdc](rust-server-stack.mdc). Це **не** Next.js / MTruck репо.
 
 ## Plan + `/plan`
 
-1. Увімкни режим **Plan** (або `SwitchMode` → `plan`).
-2. Для складних задач — **user-sequential-thinking**. Текстовий план без MCP лише для 1–2 кроків.
-3. У Plan не роби масових правок коду до узгодження з користувачем.
-
-Відкривай Plan: кілька підходів, архітектура, багато файлів, міграції схеми, нечіткі вимоги.
+1. Режим **Plan** для складних задач (деплой VPS, нові плагіни, зміна схеми спавну).
+2. **user-sequential-thinking** для ризикованих кроків.
+3. Без масових правок до узгодження, якщо вимоги нечіткі.
 
 ## Agent + `/serena`
 
-1. Після узгодження — **Agent**. Явно напиши, що працюєш у Agent.
-2. Дотримуйся [`serena-editing.mdc`](serena-editing.mdc): `activate_project` → `rustkibitka` (`D:\Project\myprog\rustkibitka`).
+1. Після узгодження — **Agent**.
+2. [`serena-editing.mdc`](serena-editing.mdc): `activate_project` → `rustkibitka`.
 3. Після суттєвих змін — `write_memory`.
 
-## `/docs` `/audit` `/ui-add`
+## Документація
 
-- **`/docs`:** версія з `package.json` + офіційні сторінки.
-- **`/audit`:** RSC/`"use client"`, hydration, продуктивність. **user-next-devtools**, якщо доступний; інакше — код + логи терміналу.
-- **`/ui-add`:** Shadcn First. Примітиви — `components/ui/` + `user-shadcn`. Блоки/секції — `shadcnspace-mcp`. Деталі: [`ui-engineering`](../skills/ui-engineering/SKILL.md), [`shadcnspace.mdc`](shadcnspace.mdc).
+Не вигадуй API Facepunch/Carbon: код репо → офіційна wiki / uMod → `WebFetch` / `web_search`.
 
 ## Термінал і MCP
 
-- PowerShell. Читай `terminals/` для stack trace, не проси лог, якщо він уже там.
-- Не запускай `npm run dev` без прохання. `lint` / `tsc` / тести — дозволено.
-- Перед MCP — схема інструмента. **user-serena** — код; **user-shadcn** — примітиви; **shadcnspace-mcp** — блоки Space; **user-sequential-thinking** — план; **user-postgres-ops** — БД.
+- PowerShell.
+- Не запускай `local-start` / `npm run dev` без прохання (restart dedicated — лише коли треба для перевірки).
+- **user-serena** — код; **user-sequential-thinking** — план; **user-postgres-ops** — лише read-only на спільному VPS, без drop.
+- Не використовуй shadcn / next-devtools / shadcnspace для цього репо.
 
-Один блок уточнень, якщо без нього неможливо; далі — автономно.
+Дотримуйся [vps-cohabitation-safety.mdc](vps-cohabitation-safety.mdc).

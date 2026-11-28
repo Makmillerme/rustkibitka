@@ -1,0 +1,35 @@
+---
+description: Serena-first editing for rustkibitka
+alwaysApply: true
+---
+
+# Serena-first editing
+
+Усі зміни коду в цьому репозиторії — через **Serena MCP** (`user-serena`), не через search_replace/write, крім fallback.
+
+## Обовʼязковий крок
+
+Перед редагуванням:
+
+`activate_project` → `{"project": "d:\\Project\\myprog\\rustkibitka"}`
+
+## Проєкт
+
+- **Назва:** `rustkibitka`
+- **Шлях:** `d:\Project\myprog\rustkibitka`
+- Плагіни: `plugins/*.cs`
+- Деплой: `deploy/`
+
+## Інструменти
+
+| Задача | Інструмент |
+|--------|------------|
+| Активація | `activate_project` |
+| Символи | `find_symbol`, `get_symbols_overview`, `replace_symbol_body`, … |
+| Текст | `replace_content`, `read_file`, `create_text_file` |
+| Пошук | `search_for_pattern` |
+| Памʼять | `write_memory`, `read_memory` |
+
+## Fallback
+
+Якщо Serena недоступна — search_replace/Write, і за потреби онови `.serena/memories/` вручну.
