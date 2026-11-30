@@ -1,0 +1,10 @@
+{
+  "Enabled": true,
+  "ChatCommand": "craft",
+  "GridColumns": 5,
+  "MaxCraftAmount": 99,
+  "SearchResultLimit": 150,
+  "UseUkrainianNames": true,
+  "BlockVanillaUserCraft": false,
+  "MaxQueueSeconds": 600.0
+}
