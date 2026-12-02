@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.3.7")]
+    [Info("CraftMenu", "rustkibitka", "0.4.0")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -103,12 +103,12 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Timer> _queueTimers = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, Timer> _benchTimers = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, float> _shutAt = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> _openAt = new Dictionary<ulong, float>();
         private readonly Dictionary<ulong, ShieldWatch> _shieldWatch = new Dictionary<ulong, ShieldWatch>();
 
         private class ShieldWatch
         {
             public Quaternion Eyes = Quaternion.identity;
-            public float Last = -10f;
             public bool Still;
         }
 
@@ -122,9 +122,8 @@ namespace Oxide.Plugins
             public bool UseUkrainianNames = true;
             public bool BlockVanillaUserCraft = true;
             public float MaxQueueSeconds = 600f;
-            // Q is a client key. The server cannot stop the crafting screen from opening, so the menu itself lives on Overlay.
-            // A separate shield on the Crafting layer swallows clicks whenever that screen is up.
-            public string UiLayer = "Overlay";
+            // Menu is drawn on Overall (above the native craft screen). Open → cover vanilla → close vanilla → our menu stays.
+            public string UiLayer = "Overall";
             public bool BindCraftKey = true;
             public string CraftKey = "q";
             public string VanillaCraftKeyBind = "inventory.togglecrafting";
@@ -237,7 +236,8 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(_config.ChatCommand)) _config.ChatCommand = "craft";
             if (string.IsNullOrWhiteSpace(_config.CraftKey)) _config.CraftKey = "q";
             _config.CraftKey = _config.CraftKey.Trim().ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(_config.UiLayer) || _config.UiLayer == "Crafting") _config.UiLayer = "Overlay";
+            if (string.IsNullOrWhiteSpace(_config.UiLayer) || _config.UiLayer == "Crafting" || _config.UiLayer == "Overlay")
+                _config.UiLayer = "Overall";
             _config.BindCraftKey = true;
             if (string.IsNullOrWhiteSpace(_config.VanillaCraftKeyBind)) _config.VanillaCraftKeyBind = "inventory.togglecrafting";
             SaveConfig();
@@ -271,7 +271,8 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.tab", this, nameof(CmdTab));
             cmd.AddConsoleCommand("craftmenu.toggle", this, nameof(CmdToggle));
             cmd.AddConsoleCommand("craftmenu.open", this, nameof(CmdOpenConsole));
-            cmd.AddConsoleCommand("craftmenu.fromcraft", this, nameof(CmdFromCraft));
+            cmd.AddConsoleCommand("craftmenu.fromcraft", this, nameof(CmdScreen));
+            cmd.AddConsoleCommand("craftmenu.screen", this, nameof(CmdScreen));
             cmd.AddConsoleCommand("craftmenu.frominv", this, nameof(CmdFromInv));
         }
 
@@ -284,7 +285,7 @@ namespace Oxide.Plugins
                 foreach (BasePlayer player in BasePlayer.activePlayerList)
                     ArmPlayer(player);
             });
-            timer.Every(0.5f, RefreshShields);
+            timer.Every(0.5f, RefreshCraftTrigger);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -300,8 +301,8 @@ namespace Oxide.Plugins
                 {
                     BasePlayer p = BasePlayer.FindByID(id);
                     if (p == null || !p.IsConnected) return;
-                    ApplyCraftBind(p);
-                    DrawShield(p);
+                    BindCraftToggle(p);
+                    DrawCraftTrigger(p);
                     DrawLaunch(p);
                 });
             }
@@ -312,18 +313,27 @@ namespace Oxide.Plugins
         private void ArmPlayer(BasePlayer player)
         {
             if (player == null || !player.IsConnected || !CanUseMenu(player)) return;
-            ApplyCraftBind(player);
-            DrawShield(player);
+            BindCraftToggle(player);
+            DrawCraftTrigger(player);
             DrawLaunch(player);
         }
 
+        /// <summary>
+        /// If the client still forwards inventory.togglecrafting: open our menu over that screen, then close the native one.
+        /// When our menu is already open, Q closes it and dismisses the native screen that just toggled.
+        /// </summary>
         private object OnClientCommand(Network.Connection connection, string text)
         {
             if (connection == null || string.IsNullOrEmpty(text)) return null;
             if (text.IndexOf("inventory.togglecrafting", StringComparison.OrdinalIgnoreCase) < 0) return null;
             BasePlayer player = connection.player as BasePlayer;
             if (player == null || !CanUseMenu(player)) return null;
-            DrawShield(player);
+            if (IsOpen(player))
+            {
+                CloseOurMenu(player);
+                CloseNativeCraftScreen(player);
+            }
+            else OpenOurMenu(player, closeNative: true);
             return null;
         }
 
@@ -368,16 +378,15 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, UiLaunchInv);
             _shieldWatch.Remove(player.userID);
             _shutAt.Remove(player.userID);
+            _openAt.Remove(player.userID);
         }
 
-        /// <summary>Best-effort rebind. The client often ignores it; the shield and CanCraft hook still block vanilla.</summary>
-        private void ApplyCraftBind(BasePlayer player)
+        private void BindCraftToggle(BasePlayer player)
         {
             if (!_config.Enabled || !_config.BindCraftKey || player == null || !player.IsConnected) return;
             if (!CanUseMenu(player)) return;
-            string action = "chat.say /" + _config.ChatCommand;
-            player.SendConsoleCommand("bind", _config.CraftKey, action);
-            player.SendConsoleCommand("input.bind", _config.CraftKey, action);
+            player.SendConsoleCommand("bind", _config.CraftKey, "craftmenu.toggle");
+            player.SendConsoleCommand("input.bind", _config.CraftKey, "craftmenu.toggle");
         }
 
         private void RestoreCraftBind(BasePlayer player)
@@ -834,31 +843,42 @@ namespace Oxide.Plugins
 
             UiState st = GetState(player);
             if (args != null && args.Length > 0 && args[0].Equals("search", StringComparison.OrdinalIgnoreCase))
+            {
                 st.Search = args.Length > 1 ? string.Join(" ", args.Skip(1).ToArray()) : string.Empty;
+                OpenOurMenu(player);
+                return;
+            }
 
-            OpenUi(player);
+            ToggleUi(player);
         }
 
         private void CmdToggle(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
             if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
-            if (IsOpen(player)) CloseUi(player);
-            else OpenUi(player);
+            ToggleUi(player);
         }
 
         private void CmdOpenConsole(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
             if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
-            OpenUi(player);
+            OpenOurMenu(player);
         }
 
-        private void CmdFromCraft(ConsoleSystem.Arg arg)
+        private void CmdScreen(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
             if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
-            ShutVanillaAndOpen(player);
+            // Invisible trigger on the Crafting layer: open ours over vanilla, then close vanilla.
+            OpenOurMenu(player, closeNative: true);
+        }
+
+        private void ToggleUi(BasePlayer player)
+        {
+            if (player == null) return;
+            if (IsOpen(player)) CloseOurMenu(player);
+            else OpenOurMenu(player, closeNative: false);
         }
 
         private void CmdFromInv(ConsoleSystem.Arg arg)
@@ -869,7 +889,7 @@ namespace Oxide.Plugins
             player.SendConsoleCommand("inventory.toggle");
             timer.Once(0.15f, () =>
             {
-                if (player != null && player.IsConnected) OpenUi(player);
+                if (player != null && player.IsConnected) OpenOurMenu(player);
             });
         }
 
@@ -878,7 +898,7 @@ namespace Oxide.Plugins
         private void CmdClose(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
-            if (player != null) CloseUi(player);
+            if (player != null) CloseOurMenu(player);
         }
 
         private void CmdCat(ConsoleSystem.Arg arg)
@@ -1430,8 +1450,7 @@ namespace Oxide.Plugins
             if (player == null) return null;
             if (permission.UserHasPermission(player.UserIDString, PermBypass))
                 return null;
-            // Vanilla Q/menu craft is off for everyone (including admins). Close that screen and open ours.
-            ShutVanillaAndOpen(player);
+            OpenOurMenu(player, closeNative: true);
             return false;
         }
 
@@ -1442,34 +1461,36 @@ namespace Oxide.Plugins
             if (owner == null) return null;
             if (permission.UserHasPermission(owner.UserIDString, PermBypass))
                 return null;
-            ShutVanillaAndOpen(owner);
+            OpenOurMenu(owner, closeNative: true);
             return false;
         }
 
         /// <summary>
-        /// Closes the client crafting screen once, then opens our menu on Overlay.
-        /// CanCraft and OnItemCraft both fire for one click; the second call must not toggle the screen back open.
+        /// Draws our menu on Overall (above the native craft UI). Optionally closes the native screen afterward so ours stays alone.
         /// </summary>
-        private void ShutVanillaAndOpen(BasePlayer player)
+        private void OpenOurMenu(BasePlayer player, bool closeNative = false)
+        {
+            if (player == null || !player.IsConnected || !_config.Enabled) return;
+            OpenUi(player);
+            if (closeNative) CloseNativeCraftScreen(player);
+        }
+
+        private void CloseOurMenu(BasePlayer player)
+        {
+            if (player == null) return;
+            CloseUi(player);
+            DrawCraftTrigger(player);
+        }
+
+        private void CloseNativeCraftScreen(BasePlayer player)
         {
             if (player == null || !player.IsConnected) return;
             float now = Time.realtimeSinceStartup;
             float last;
-            bool shut = !_shutAt.TryGetValue(player.userID, out last) || now - last > 0.8f;
-            if (shut)
-            {
-                _shutAt[player.userID] = now;
-                ShieldWatch watch;
-                if (_shieldWatch.TryGetValue(player.userID, out watch)) watch.Last = now;
-                player.EndLooting();
-                player.SendConsoleCommand("inventory.togglecrafting");
-            }
-            ulong id = player.userID;
-            timer.Once(0.15f, () =>
-            {
-                BasePlayer p = BasePlayer.FindByID(id);
-                if (p != null && p.IsConnected) OpenUi(p);
-            });
+            if (_shutAt.TryGetValue(player.userID, out last) && now - last < 0.8f) return;
+            _shutAt[player.userID] = now;
+            player.EndLooting();
+            player.SendConsoleCommand("inventory.togglecrafting");
         }
 
         #endregion
@@ -1642,6 +1663,7 @@ namespace Oxide.Plugins
             if (player == null) return;
             CuiHelper.DestroyUi(player, UiRoot);
             _open.Remove(player.userID);
+            _openAt.Remove(player.userID);
             StopBenchWatch(player.userID);
             UiState st;
             if (_ui.TryGetValue(player.userID, out st) && st != null)
@@ -1682,12 +1704,15 @@ namespace Oxide.Plugins
             _benchTimers.Remove(id);
         }
 
-        private void RefreshShields()
+        /// <summary>
+        /// The Crafting-layer trigger is wiped when that screen closes. When the view unlocks again, reinstall the invisible catcher.
+        /// </summary>
+        private void RefreshCraftTrigger()
         {
             if (!_config.Enabled) return;
             foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
-                if (player == null || !player.IsConnected || !CanUseMenu(player)) continue;
+                if (player == null || !player.IsConnected || !CanUseMenu(player) || IsOpen(player)) continue;
                 ShieldWatch watch;
                 if (!_shieldWatch.TryGetValue(player.userID, out watch))
                 {
@@ -1696,23 +1721,22 @@ namespace Oxide.Plugins
                 }
 
                 float ang = Quaternion.Angle(player.eyes.rotation, watch.Eyes);
-                bool still = ang < 8f;
                 bool wasStill = watch.Still;
+                bool still = ang < 8f;
                 watch.Still = still;
                 watch.Eyes = player.eyes.rotation;
-                // The crafting screen freezes the view. Redrawing then would flash the cover, and the client wipes it on close.
-                if (still) continue;
-                float now = Time.realtimeSinceStartup;
-                if (!wasStill && now - watch.Last < 1.4f) continue;
-                watch.Last = now;
-                DrawShield(player);
+                if (wasStill && !still)
+                    DrawCraftTrigger(player);
             }
         }
 
-        /// <summary>Fullscreen button on the Crafting layer. It is visible only while the vanilla screen is open and it eats every click.</summary>
-        private void DrawShield(BasePlayer player)
+        /// <summary>
+        /// Invisible fullscreen button on the Crafting layer. Visible only while the native craft screen is open.
+        /// One click opens our menu on Overall and closes the native screen. No text cover.
+        /// </summary>
+        private void DrawCraftTrigger(BasePlayer player)
         {
-            if (player == null || !player.IsConnected) return;
+            if (player == null || !player.IsConnected || !CanUseMenu(player) || IsOpen(player)) return;
             CuiHelper.DestroyUi(player, UiShield);
             var ui = new CuiElementContainer();
             ui.Add(new CuiElement
@@ -1721,12 +1745,10 @@ namespace Oxide.Plugins
                 Name = UiShield,
                 Components =
                 {
-                    new CuiButtonComponent { Color = "0.02 0.02 0.02 0.98", Command = "craftmenu.fromcraft" },
+                    new CuiButtonComponent { Color = "0 0 0 0", Command = "craftmenu.screen" },
                     new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
                 }
             });
-            Label(ui, UiShield, "ВАНІЛЬНИЙ КРАФТ ВИМКНЕНО\nнатисни, щоб відкрити наше меню", 22, FontBold, TextAnchor.MiddleCenter, ColText,
-                new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-320 -40", OffsetMax = "320 40" });
             CuiHelper.AddUi(player, ui);
         }
 
@@ -1736,7 +1758,7 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, UiLaunch);
             CuiHelper.DestroyUi(player, UiLaunchInv);
             var ui = new CuiElementContainer();
-            AddLaunch(ui, "Hud", UiLaunch, "craftmenu.open");
+            AddLaunch(ui, "Hud", UiLaunch, "craftmenu.toggle");
             AddLaunch(ui, "Inventory", UiLaunchInv, "craftmenu.frominv");
             CuiHelper.AddUi(player, ui);
         }
@@ -1776,11 +1798,12 @@ namespace Oxide.Plugins
             }
 
             CuiHelper.DestroyUi(player, UiRoot);
+            CuiHelper.DestroyUi(player, UiShield);
             var ui = new CuiElementContainer();
 
             ui.Add(new CuiElement
             {
-                Parent = "Overlay",
+                Parent = "Overall",
                 Name = UiRoot,
                 Components =
                 {
@@ -1817,6 +1840,7 @@ namespace Oxide.Plugins
 
             CuiHelper.AddUi(player, ui);
             _open.Add(player.userID);
+            _openAt[player.userID] = Time.realtimeSinceStartup;
 
             st.TabsName = st.CatsName = st.GridName = st.SearchName = st.QueueName = st.DetailName = null;
             DrawTabs(player, st);
@@ -1861,12 +1885,12 @@ namespace Oxide.Plugins
             string tab = arg.GetString(0, "craft");
             if (tab.Equals("inventory", StringComparison.OrdinalIgnoreCase))
             {
-                CloseUi(player);
+                CloseOurMenu(player);
                 player.SendConsoleCommand("inventory.toggle");
                 return;
             }
             if (!IsOpen(player))
-                OpenUi(player);
+                OpenOurMenu(player);
         }
 
         private void DrawCats(BasePlayer player, UiState st)
