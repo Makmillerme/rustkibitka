@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.3.4")]
+    [Info("CraftMenu", "rustkibitka", "0.3.5")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -272,7 +272,8 @@ namespace Oxide.Plugins
         private void OnPlayerConnected(BasePlayer player)
         {
             if (player == null) return;
-            // New players land in group default (craftmenu.use). Rebind Q several times: early packets are often ignored.
+            // Bind as soon as the player entity exists, then reinforce while the client finishes loading.
+            ApplyCraftBind(player);
             ScheduleCraftBind(player);
         }
 
@@ -286,11 +287,12 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             ulong id = player.userID;
-            float[] delays = { 2f, 6f, 15f, 35f };
+            // Immediate NextTick + short retries: first join often drops the earliest bind packets.
+            float[] delays = { 0.1f, 1f, 3f, 8f, 20f };
             for (int i = 0; i < delays.Length; i++)
             {
                 float delay = delays[i];
-                bool tip = i == 1;
+                bool tip = i == 2;
                 timer.Once(delay, () =>
                 {
                     BasePlayer p = BasePlayer.FindByID(id);
@@ -345,7 +347,9 @@ namespace Oxide.Plugins
         {
             if (!_config.Enabled || !_config.BindCraftKey || player == null || !player.IsConnected) return;
             if (!CanUseMenu(player)) return;
+            // Two forms: some clients accept only one of them on first join.
             player.SendConsoleCommand("bind", _config.CraftKey, "craftmenu.toggle");
+            player.SendConsoleCommand("bind " + _config.CraftKey + " craftmenu.toggle");
         }
 
         private void RestoreCraftBind(BasePlayer player)
