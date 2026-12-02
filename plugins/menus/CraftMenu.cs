@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.3.1")]
+    [Info("CraftMenu", "rustkibitka", "0.3.2")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -108,7 +108,7 @@ namespace Oxide.Plugins
             public int MaxCraftAmount = 99;
             public int SearchResultLimit = 150;
             public bool UseUkrainianNames = true;
-            public bool BlockVanillaUserCraft = false;
+            public bool BlockVanillaUserCraft = true;
             public float MaxQueueSeconds = 600f;
         }
 
@@ -1078,15 +1078,17 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            int wbNeed = bp.workbenchLevelRequired;
-            int wbHave = GetWorkbenchLevel(player);
-            if (wbNeed > 0 && wbHave < wbNeed)
-            {
-                player.ChatMessage("[Craft] Потрібен верстак рівня " + wbNeed + " (зараз " + wbHave + ").");
-                return false;
-            }
-
             bool free = FreeCraftOn(player);
+            if (!free)
+            {
+                int wbNeed = bp.workbenchLevelRequired;
+                int wbHave = GetWorkbenchLevel(player);
+                if (wbNeed > 0 && wbHave < wbNeed)
+                {
+                    player.ChatMessage("[Craft] Потрібен верстак рівня " + wbNeed + " (зараз " + wbHave + ").");
+                    return false;
+                }
+            }
             if (!free && MaxCraftable(player, bp) < count)
             {
                 player.ChatMessage("[Craft] Недостатньо ресурсів.");
@@ -1272,9 +1274,10 @@ namespace Oxide.Plugins
                 return null;
             BasePlayer player = itemCrafter?.owner;
             if (player == null) return null;
-            if (permission.UserHasPermission(player.UserIDString, PermBypass) || player.IsAdmin)
+            if (permission.UserHasPermission(player.UserIDString, PermBypass))
                 return null;
-            player.ChatMessage("[Craft] Ванільний Q вимкнено — використай /" + _config.ChatCommand);
+            // Vanilla Q/menu craft is off for everyone (including admins). Open our CUI instead.
+            RedirectToCraftMenu(player);
             return false;
         }
 
@@ -1283,9 +1286,22 @@ namespace Oxide.Plugins
             if (!_config.Enabled || !_config.BlockVanillaUserCraft)
                 return null;
             if (owner == null) return null;
-            if (permission.UserHasPermission(owner.UserIDString, PermBypass) || owner.IsAdmin)
+            if (permission.UserHasPermission(owner.UserIDString, PermBypass))
                 return null;
+            RedirectToCraftMenu(owner);
             return false;
+        }
+
+        private readonly HashSet<ulong> _redirectCooldown = new HashSet<ulong>();
+
+        private void RedirectToCraftMenu(BasePlayer player)
+        {
+            if (player == null || IsOpen(player)) return;
+            ulong id = player.userID;
+            if (!_redirectCooldown.Add(id)) return;
+            timer.Once(1.5f, () => _redirectCooldown.Remove(id));
+            OpenUi(player);
+            player.ChatMessage("[Craft] Ванільне меню вимкнено — відкрито /" + _config.ChatCommand);
         }
 
         #endregion
@@ -2147,7 +2163,8 @@ namespace Oxide.Plugins
         {
             if (!_config.Enabled || player == null || recipe == null) return false;
             count = Mathf.Clamp(count, 1, _config.MaxCraftAmount);
-            if (recipe.Workbench > 0)
+            bool free = FreeCraftOn(player);
+            if (!free && recipe.Workbench > 0)
             {
                 int wbHave = GetWorkbenchLevel(player);
                 if (wbHave < recipe.Workbench)
@@ -2156,7 +2173,6 @@ namespace Oxide.Plugins
                     return false;
                 }
             }
-            bool free = FreeCraftOn(player);
             if (!free && MaxCraftableCustom(player, recipe) < count)
             {
                 player.ChatMessage("[Craft] Недостатньо ресурсів.");
@@ -2323,7 +2339,8 @@ namespace Oxide.Plugins
 
             int wbNeed = recipe.Workbench;
             int wbHave = GetWorkbenchLevel(player);
-            bool wbLow = wbNeed > 0 && wbHave < wbNeed;
+            bool free = FreeCraftOn(player);
+            bool wbLow = !free && wbNeed > 0 && wbHave < wbNeed;
             if (wbNeed > 0)
             {
                 string wbBox = Panel(ui, h, null, ColRow, TL(304f, 52f, 120f, 26f));
@@ -2389,7 +2406,7 @@ namespace Oxide.Plugins
             string maxBtn = Button(ui, controls, null, ColBtn, "craftmenu.qty max", TL(142f, 6f, 30f, 30f));
             Sprite(ui, maxBtn, "assets/icons/maximum.png", ColText, Inset(7f));
             Label(ui, controls, "МАКС: " + max, 11, FontBold, TextAnchor.MiddleLeft, ColDim, TL(182f, 0f, 100f, CtrlH));
-            bool canCraft = max >= st.CraftCount && recipe.Workbench <= GetWorkbenchLevel(player);
+            bool canCraft = max >= st.CraftCount && (FreeCraftOn(player) || recipe.Workbench <= GetWorkbenchLevel(player));
             string craft = Button(ui, controls, null, canCraft ? ColGreen : ColDisabled, "craftmenu.craft", TL(RightW - 206f, 4f, 200f, 34f));
             Label(ui, craft, "СТВОРИТИ", 18, FontBold, TextAnchor.MiddleCenter, canCraft ? ColGreenText : ColDim, Inset(0f));
         }
@@ -2471,7 +2488,7 @@ namespace Oxide.Plugins
             Label(ui, h, desc, 12, FontReg, TextAnchor.UpperLeft, ColDim, TL(128f, 86f, RightW - 140f, hasStats ? 28f : 66f));
 
             bool locked = !HasBlueprint(player, def);
-            bool wbLow = wbNeed > 0 && wbHave < wbNeed;
+            bool wbLow = !FreeCraftOn(player) && wbNeed > 0 && wbHave < wbNeed;
             if (!hasStats)
                 return;
 
@@ -2916,8 +2933,9 @@ namespace Oxide.Plugins
 
             Label(ui, c, "МАКС: " + max, 11, FontBold, TextAnchor.MiddleLeft, ColDim, TL(182f, 0f, 100f, CtrlH));
 
+            bool free = FreeCraftOn(player);
             bool canCraft = HasBlueprint(player, bp.targetItem)
-                            && (bp.workbenchLevelRequired <= 0 || GetWorkbenchLevel(player) >= bp.workbenchLevelRequired)
+                            && (free || bp.workbenchLevelRequired <= 0 || GetWorkbenchLevel(player) >= bp.workbenchLevelRequired)
                             && max >= st.CraftCount;
             string craft = Button(ui, c, null, canCraft ? ColGreen : ColDisabled, "craftmenu.craft", TL(RightW - 206f, 4f, 200f, 34f));
             Label(ui, craft, "СТВОРИТИ", 18, FontBold, TextAnchor.MiddleCenter, canCraft ? ColGreenText : ColDim, Inset(0f));

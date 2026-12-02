@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Creative", "Hazyava", "1.2.0")]
+    [Info("Adm Creative", "Hazyava", "1.3.0")]
     [Description("Creative mode, free craft/build while AdmTool /at ON")]
     public class AdmCreative : RustPlugin
     {
@@ -21,10 +21,10 @@ namespace Oxide.Plugins
             public bool FreeCraft = true;
             public bool InstantCraft = true;
             public bool AdminAlwaysUnlockAll = true;
-            // DANGER: true sets Rust CreativeMode flag -> items cannot be held in hand. Keep false.
-            public bool CreativeModeFlag = false;
+            // Rust CreativeMode: free build/repair client-side. Side effect: hotbar items may look dim / hard to hold — known Facepunch behaviour.
+            public bool CreativeModeFlag = true;
             public bool AdminAlwaysFreeCraft = true;
-            public bool AdminBuildMaterialPack = true;
+            public bool AdminBuildMaterialPack = false;
             public int AdminWood = 100000;
             public int AdminStones = 100000;
             public int AdminMetalFrags = 100000;
@@ -61,6 +61,16 @@ namespace Oxide.Plugins
         {
             EnsureCreativeConVars();
             Puts("AdmCreative: free craft/build when AdmTool /at ON");
+            // After reload, re-apply CreativeMode for admins who already have /at on.
+            NextTick(() =>
+            {
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                {
+                    if (player == null || player.IsDestroyed) continue;
+                    if (IsSessionActive(player) && IsServerAdmin(player) && !_freeOff.Contains((ulong)player.userID))
+                        ApplyFor(player);
+                }
+            });
         }
 
         /// <summary>API via Plugin.Call from AdmTool.</summary>
@@ -74,9 +84,6 @@ namespace Oxide.Plugins
             if (_config.AdminAlwaysUnlockAll)
                 UnlockAllBlueprints(player);
 
-            // IMPORTANT: the Rust CreativeMode flag blocks holding items from the normal inventory
-            // (weapons/tools go dim, nothing can be taken in hand). Keep it OFF by default;
-            // free craft/build work through the server hooks below and do not need the flag.
             SetCreativeMode(player, _config.CreativeModeFlag);
 
             if (!_config.CreativeModeFlag && _config.AdminBuildMaterialPack)
@@ -303,16 +310,8 @@ namespace Oxide.Plugins
                 TopUpAdminBuildMaterials(player);
         }
 
-        private object CanCraft(ItemCrafter itemCrafter, ItemBlueprint bp, int amount, bool free)
-        {
-            BasePlayer player = itemCrafter != null ? itemCrafter.owner : null;
-            if (player == null && itemCrafter != null)
-                player = itemCrafter.GetComponent<BasePlayer>();
-            if (!ShouldFreeCraft(player))
-                return null;
-
-            return true;
-        }
+        // ItemCrafter.CanCraft is owned by CraftMenu (vanilla Q is blocked there). Free craft for admins
+        // goes through CraftMenu.IsFreeCraft / FreeCraftOn, not this hook — returning true here fights CraftMenu's false.
 
         private object CanCraft(PlayerBlueprints playerBlueprints, ItemDefinition itemDefinition, int skinItemId)
         {

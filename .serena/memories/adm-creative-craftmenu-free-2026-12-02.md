@@ -1,12 +1,11 @@
-# Free craft/build fix (2026-12-02)
+# Free craft / creative / CraftMenu (updated 2026-12-02 evening)
 
-## Why it looked broken
-- AdmCreative flags were already ON with /at (diag: ShouldFreeCraft/Build=True).
-- CraftMenu always took ingredients itself and never asked AdmCreative → /craft not free.
-- Free build without CreativeModeFlag: client blocks placement when inventory has no wood/stone (red ghost). Vanilla only free-builds when IsInCreativeMode && freeBuild. CreativeModeFlag stays false (breaks holding items).
+## User request
+1) Real CreativeMode ON (no material pack), unlock all BPs, free craft without workbench, free build.
+2) Block vanilla craft menu; use CraftMenu instead.
 
-## Fix
-- AdmCreative 1.2.0: Call APIs `IsFreeCraft(ulong)`, `IsFreeBuild(ulong)`; `AdminBuildMaterialPack` default true; tops up wood/stones/frags/hq on ApplyFor and when equipping planner/hammer.
-- CraftMenu 0.3.1: PluginReference AdmCreative; FreeCraftOn(); MaxCraftable/Custom return max when free; TryEnqueueCraft/Custom skip Take and speed up to 0.15s when free.
-- Local runtime AdmCreative.json AdminBuildMaterialPack set true. After reload, re-apply session (/at off/on or toggle creative) to top up inventory.
+## Changes
+- AdmCreative 1.3.0: `CreativeModeFlag=true` default, `AdminBuildMaterialPack=false`. ApplyFor sets CreativeMode. OnServerInitialized re-applies for active /at sessions (log: `CreativeMode ON ... IsInCreativeMode=True`). Removed ItemCrafter.CanCraft returning true — it fought CraftMenu's CanCraft=false (Carbon hook conflict). Free craft path = CraftMenu + IsFreeCraft API. PlayerBlueprints.CanCraft unlock path kept.
+- CraftMenu 0.3.2: `BlockVanillaUserCraft=true`; no IsAdmin bypass; on vanilla CanCraft/OnItemCraft → RedirectToCraftMenu (opens CUI, 1.5s cooldown). FreeCraftOn skips workbench checks (enqueue + UI create button + wbLow warn).
+- Runtime configs updated locally. Side effect of CreativeMode: hotbar may dim / hard to hold items (known Facepunch; previously disabled for that reason — user asked to turn it back on).
 - VPS untouched.
