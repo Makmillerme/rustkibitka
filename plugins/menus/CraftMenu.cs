@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.5")]
+    [Info("CraftMenu", "rustkibitka", "0.4.6")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1712,11 +1712,12 @@ namespace Oxide.Plugins
                 }
             });
 
+            // Extra left overhang covers the native category highlight that peeks past our panel.
             Panel(ui, UiMain, null, ColFrame, new CuiRectTransformComponent
             {
                 AnchorMin = "0 0",
                 AnchorMax = "1 1",
-                OffsetMin = "-8 -8",
+                OffsetMin = "-24 -8",
                 OffsetMax = "8 8"
             });
 
