@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.7")]
+    [Info("CraftMenu", "rustkibitka", "0.4.8")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1714,12 +1714,12 @@ namespace Oxide.Plugins
                 }
             });
 
-            // Small even frame pad (half of the previous left-only strip). Coverage comes from LeftShift on UiMain.
+            // Even frame pad on all sides; left coverage of the native strip comes from LeftShift on UiMain.
             Panel(ui, UiMain, null, ColFrame, new CuiRectTransformComponent
             {
                 AnchorMin = "0 0",
                 AnchorMax = "1 1",
-                OffsetMin = "-12 -8",
+                OffsetMin = "-8 -8",
                 OffsetMax = "8 8"
             });
 
