@@ -1,12 +1,14 @@
 using System;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Blueprint Flux", "FarmKibitka", "1.5.1")]
-    [Description("Page/book via /bpup + AutoCombine; optional Craft Menu at WB for UI recipes. Keep RegisterServerCraftRecipes=false.")]
-    public class FarmBlueprintFlux : RustPlugin
+    [Info("Blueprint Flux", "Hazyava", "1.6.8")]
+    [Description("Page→book at Outpost Components vendor (10 page = 1 book). Keep RegisterServerCraftRecipes=false.")]
+    public class BlueprintFlux : RustPlugin
     {
         private const string ShortFragment = "blueprintfragment";
         private const string ShortPage = "blueprintpage";
@@ -37,8 +39,15 @@ namespace Oxide.Plugins
             public bool AllowFragmentToPageCraft = false;
             /// <summary>Never enable — vanilla client craft UI hides server ItemBlueprints. Use Craft Menu for WB UI.</summary>
             public bool RegisterServerCraftRecipes = false;
-            /// <summary>Auto-convert every PagesPerBook pages in inventory into 1 book (/bpup backup).</summary>
-            public bool AutoCombinePages = true;
+            /// <summary>Auto-convert pages in inventory (/bpup backup). Prefer Bandit vending when enabled.</summary>
+            public bool AutoCombinePages = false;
+
+            /// <summary>Add 10× blueprintpage → 1× blueprintbook to the Outpost Components NPC shop.</summary>
+            public bool BanditCampPageBookOffer = true;
+            /// <summary>Substring match on shopName (case-insensitive). Default: Outpost "Components".</summary>
+            public string BanditShopNameContains = "Components";
+            /// <summary>How many books to keep stocked in the machine inventory.</summary>
+            public int BanditBookStock = 40;
         }
 
         protected override void LoadDefaultConfig()
@@ -72,6 +81,9 @@ namespace Oxide.Plugins
             if (Mathf.Approximately(_config.RadtownRecyclerEfficiency, 0.6f))
                 _config.RadtownRecyclerEfficiency = 0.7f;
             if (_config.FragmentScrapYield < 1) _config.FragmentScrapYield = 20;
+            if (_config.BanditBookStock < 1) _config.BanditBookStock = 40;
+            // Force Outpost Components only (strip legacy Bandit multi-shop targets).
+            _config.BanditShopNameContains = "Components";
             // Vanilla craft menu is client-driven — server recipes for blueprint* do not appear in UI.
             _config.CraftInMiscCategory = false;
             _config.CraftInResourcesCategory = false;
@@ -92,8 +104,9 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            cmd.AddChatCommand("bpup", this, nameof(CmdUpgrade));
-            cmd.AddChatCommand("bpbook", this, nameof(CmdUpgrade));
+            // Page→book UX is Outpost Components vending only (/bpup removed).
+            cmd.AddConsoleCommand("farm.bpflux.regen", this, nameof(CmdRegenBanditShops));
+            cmd.AddConsoleCommand("farm.bpflux.shops", this, nameof(CmdListBanditShops));
         }
 
         private void OnServerInitialized()
@@ -116,9 +129,124 @@ namespace Oxide.Plugins
             if (_config.RegisterServerCraftRecipes || _config.CraftInResourcesCategory)
                 TryEnableBlueprintCrafts();
             UnlockBookForOnlinePlayers();
-            Puts("FarmBlueprintFlux v1.5.1: use /bpup or autoCombine (" + _config.AutoCombinePages
-                + ") — vanilla craft UI cannot show server-added BP recipes; fragment→"
-                + _config.FragmentScrapYield + " scrap");
+            timer.Once(3f, () => RegenerateAllBanditShops(true));
+            timer.Every(60f, () => RegenerateAllBanditShops(false));
+            Puts("BlueprintFlux v1.6.8: shopOffer=" + _config.BanditCampPageBookOffer
+                + " (Outpost Components 10 page→1 book); autoCombine=" + _config.AutoCombinePages
+                + "; fragment→" + _config.FragmentScrapYield + " scrap");
+        }
+
+        private void OnEntitySpawned(NPCVendingMachine vending)
+        {
+            if (!_config.Enabled || !_config.BanditCampPageBookOffer || vending == null)
+                return;
+            NextTick(() => RegenerateBanditShop(vending, false));
+        }
+
+        /// <summary>Before UI opens — keep Components offer fresh; strip leftovers from other shops.</summary>
+        private object OnVendingShopOpen(VendingMachine machine, BasePlayer player)
+        {
+            NPCVendingMachine npc = machine as NPCVendingMachine;
+            if (npc == null)
+                return null;
+            if (IsTargetBanditShop(npc))
+                RegenerateBanditShop(npc, false);
+            else
+                StripPageBookOffer(npc, false);
+            return null;
+        }
+
+        private void OnVendingShopOpened(VendingMachine machine, BasePlayer player)
+        {
+            NPCVendingMachine npc = machine as NPCVendingMachine;
+            if (npc == null || player == null || !IsTargetBanditShop(npc))
+                return;
+            // NextTick: InstallFromVendingOrders can finish after open; re-push orders to client.
+            NextTick(() =>
+            {
+                if (npc == null || npc.IsDestroyed || player == null || !player.IsConnected)
+                    return;
+                RegenerateBanditShop(npc, true);
+                try
+                {
+                    npc.SendSellOrders(player);
+                    npc.ClientRPC(RpcTarget.Player("RefreshVendingMachineScreen", player));
+                }
+                catch
+                {
+                    try { npc.SendNetworkUpdateImmediate(); }
+                    catch { /* ignore */ }
+                }
+            });
+        }
+
+        private void CmdRegenBanditShops(ConsoleSystem.Arg arg)
+        {
+            if (arg != null && arg.Connection != null && arg.Connection.authLevel < 1)
+            {
+                arg.ReplyWith("denied");
+                return;
+            }
+
+            int n = RegenerateAllBanditShops(true);
+            string msg = "Regenerated Outpost Components page→book shops: " + n;
+            Puts(msg);
+            arg?.ReplyWith(msg);
+        }
+
+        private void CmdListBanditShops(ConsoleSystem.Arg arg)
+        {
+            if (arg != null && arg.Connection != null && arg.Connection.authLevel < 1)
+            {
+                arg.ReplyWith("denied");
+                return;
+            }
+
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            int i = 0;
+            foreach (NPCVendingMachine vm in BaseNetworkable.serverEntities.OfType<NPCVendingMachine>())
+            {
+                if (vm == null || vm.IsDestroyed)
+                    continue;
+                string shop = vm.shopName ?? "?";
+                int orders = vm.sellOrders?.sellOrders?.Count ?? 0;
+                bool match = IsTargetBanditShop(vm);
+                bool hasBook = HasPageBookSellOrder(vm);
+                i++;
+                int bookStock = CountBooksInShop(vm);
+                int bookSlots = vm.inventory != null ? vm.inventory.itemList.Count : -1;
+                int bookInStockOrder = GetBookOrderInStock(vm);
+                sb.Append(i).Append(". '").Append(shop).Append("' type=")
+                    .Append(vm.GetType().Name)
+                    .Append(" orders=").Append(orders)
+                    .Append(" match=").Append(match)
+                    .Append(" hasBook=").Append(hasBook)
+                    .Append(" invBooks=").Append(bookStock)
+                    .Append(" orderStock=").Append(bookInStockOrder)
+                    .Append(" slots=").Append(bookSlots)
+                    .Append('/').Append(vm.inventory != null ? vm.inventory.capacity : -1)
+                    .Append(" @ ").Append(vm.transform.position);
+                if (match || hasBook)
+                {
+                    sb.Append(" ids=");
+                    if (vm.sellOrders?.sellOrders != null)
+                    {
+                        for (int o = 0; o < vm.sellOrders.sellOrders.Count; o++)
+                        {
+                            var so = vm.sellOrders.sellOrders[o];
+                            if (so == null) continue;
+                            sb.Append('[').Append(so.itemToSellID).Append('x').Append(so.itemToSellAmount)
+                                .Append('/').Append(so.currencyID).Append('x').Append(so.currencyAmountPerItem)
+                                .Append(" stock=").Append(so.inStock).Append(']');
+                        }
+                    }
+                }
+                sb.AppendLine();
+            }
+
+            string msg = sb.Length > 0 ? sb.ToString() : "no NPC shops found";
+            Puts(msg);
+            arg?.ReplyWith(msg);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -126,6 +254,323 @@ namespace Oxide.Plugins
             if (!_config.Enabled || !_config.AllowPageToBookUpgrade || player == null || _bookDef == null)
                 return;
             NextTick(() => UnlockBookForPlayer(player));
+        }
+
+        /// <summary>Outpost Components: rebuild vanilla orders, then put 10 page → 1 book first.</summary>
+        private bool IsTargetBanditShop(NPCVendingMachine vm)
+        {
+            if (vm == null)
+                return false;
+            string shop = vm.shopName ?? string.Empty;
+            string needle = (_config.BanditShopNameContains ?? "Components").Trim();
+            if (needle.Length == 0)
+                needle = "Components";
+            return shop.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private int RegenerateAllBanditShops(bool log)
+        {
+            if (!_config.Enabled || !_config.BanditCampPageBookOffer || _bookDef == null || _pageDef == null)
+                return 0;
+
+            int n = 0;
+            foreach (NPCVendingMachine vm in BaseNetworkable.serverEntities.OfType<NPCVendingMachine>())
+            {
+                if (vm == null || vm.IsDestroyed)
+                    continue;
+                if (IsTargetBanditShop(vm))
+                {
+                    if (RegenerateBanditShop(vm, log))
+                        n++;
+                }
+                else
+                {
+                    StripPageBookOffer(vm, log);
+                }
+            }
+
+            if (log)
+                Puts("Components shop regen done: " + n + " machine(s).");
+            return n;
+        }
+
+        /// <summary>Remove leftover page→book rows from non-target shops and restore vanilla orders.</summary>
+        private void StripPageBookOffer(NPCVendingMachine vm, bool log)
+        {
+            if (vm == null || vm.IsDestroyed || _bookDef == null)
+                return;
+            // Never touch custom shops (e.g. Газява) — only strip our page→book sell row.
+            string shop = vm.shopName ?? string.Empty;
+            if (shop.IndexOf("Газява", StringComparison.OrdinalIgnoreCase) >= 0
+                || shop.IndexOf("Hazyava", StringComparison.OrdinalIgnoreCase) >= 0)
+                return;
+            // Inventory books alone are NOT our offer (Hazyava stocks books for scrap/caps).
+            if (!HasPageBookSellOrder(vm))
+                return;
+
+            try
+            {
+                if (vm.vendingOrders != null)
+                    vm.InstallFromVendingOrders();
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Strip InstallFromVendingOrders '" + shop + "': " + ex.Message);
+            }
+
+            ClearBooksFromInventory(vm);
+            try
+            {
+                vm.RefreshSellOrderStockLevel();
+                vm.UpdateMapMarker();
+                vm.SendNetworkUpdate();
+            }
+            catch { /* ignore */ }
+
+            if (log)
+                Puts("Stripped page→book from '" + shop + "' @ " + vm.transform.position);
+        }
+
+        private void ClearBooksFromInventory(NPCVendingMachine vm)
+        {
+            if (vm?.inventory == null || _bookDef == null)
+                return;
+
+            bool wasActive = vm.transactionActive;
+            vm.transactionActive = true;
+            try
+            {
+                for (int i = vm.inventory.itemList.Count - 1; i >= 0; i--)
+                {
+                    Item it = vm.inventory.itemList[i];
+                    if (it?.info == null || it.info.itemid != _bookDef.itemid)
+                        continue;
+                    it.RemoveFromContainer();
+                    it.Remove();
+                }
+            }
+            finally
+            {
+                vm.transactionActive = wasActive;
+            }
+        }
+
+        private bool RegenerateBanditShop(NPCVendingMachine vm, bool log)
+        {
+            if (vm == null || vm.IsDestroyed || _bookDef == null || _pageDef == null)
+                return false;
+            if (!IsTargetBanditShop(vm))
+                return false;
+
+            string shop = vm.shopName ?? string.Empty;
+
+            // 1) Rebuild vanilla profile (like crate loot refresh).
+            try
+            {
+                if (vm.vendingOrders != null)
+                    vm.InstallFromVendingOrders();
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("InstallFromVendingOrders '" + shop + "': " + ex.Message);
+            }
+
+            // 2) Stop further vanilla refreshes from wiping the custom row.
+            try { vm.CancelInvoke(vm.InstallFromVendingOrders); } catch { /* ignore */ }
+            try { vm.CancelInvoke("InstallFromVendingOrders"); } catch { /* ignore */ }
+
+            // 3) Ensure page→book exists at index 0 (top of Components list).
+            if (!EnsurePageBookSellOrderFirst(vm))
+                return false;
+
+            RestockBooks(vm);
+            try
+            {
+                vm.RefreshSellOrderStockLevel();
+                vm.UpdateMapMarker();
+                vm.SendNetworkUpdate();
+            }
+            catch { /* ignore */ }
+
+            if (log)
+            {
+                Puts("Regenerated '" + shop + "' (" + vm.GetType().Name + ") orders="
+                     + (vm.sellOrders?.sellOrders?.Count ?? 0)
+                     + " hasBook=" + HasPageBookSellOrder(vm)
+                     + " @ " + vm.transform.position);
+            }
+
+            return true;
+        }
+
+        private bool EnsurePageBookSellOrderFirst(NPCVendingMachine vm)
+        {
+            if (vm == null || _bookDef == null || _pageDef == null)
+                return false;
+
+            if (vm.sellOrders == null)
+                vm.sellOrders = new ProtoBuf.VendingMachine.SellOrderContainer();
+            if (vm.sellOrders.sellOrders == null)
+                vm.sellOrders.sellOrders = new List<ProtoBuf.VendingMachine.SellOrder>();
+
+            List<ProtoBuf.VendingMachine.SellOrder> list = vm.sellOrders.sellOrders;
+
+            // Drop any existing page→book rows (we'll re-insert at top).
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                ProtoBuf.VendingMachine.SellOrder o = list[i];
+                if (o == null)
+                    continue;
+                if (o.itemToSellID == _bookDef.itemid && o.currencyID == _pageDef.itemid)
+                    list.RemoveAt(i);
+            }
+
+            ProtoBuf.VendingMachine.SellOrder bookOrder = new ProtoBuf.VendingMachine.SellOrder
+            {
+                itemToSellID = _bookDef.itemid,
+                itemToSellAmount = 1,
+                currencyID = _pageDef.itemid,
+                currencyAmountPerItem = _config.PagesPerBook,
+                currencyIsBP = false,
+                itemToSellIsBP = false,
+                inStock = 0
+            };
+            list.Insert(0, bookOrder);
+            return true;
+        }
+
+        private bool AddPageBookSellOrder(NPCVendingMachine vm)
+        {
+            return EnsurePageBookSellOrderFirst(vm);
+        }
+
+        private bool HasPageBookSellOrder(NPCVendingMachine vm)
+        {
+            if (vm?.sellOrders?.sellOrders == null || _bookDef == null || _pageDef == null)
+                return false;
+
+            for (int i = 0; i < vm.sellOrders.sellOrders.Count; i++)
+            {
+                ProtoBuf.VendingMachine.SellOrder o = vm.sellOrders.sellOrders[i];
+                if (o == null)
+                    continue;
+                if (o.itemToSellID == _bookDef.itemid
+                    && o.itemToSellAmount == 1
+                    && o.currencyID == _pageDef.itemid
+                    && o.currencyAmountPerItem == _config.PagesPerBook)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private int CountBooksInShop(NPCVendingMachine vm)
+        {
+            if (vm?.inventory == null || _bookDef == null)
+                return 0;
+            int have = 0;
+            for (int i = 0; i < vm.inventory.itemList.Count; i++)
+            {
+                Item it = vm.inventory.itemList[i];
+                if (it?.info != null && it.info.itemid == _bookDef.itemid)
+                    have += it.amount;
+            }
+            return have;
+        }
+
+        private int GetBookOrderInStock(NPCVendingMachine vm)
+        {
+            if (vm?.sellOrders?.sellOrders == null || _bookDef == null || _pageDef == null)
+                return -1;
+            for (int i = 0; i < vm.sellOrders.sellOrders.Count; i++)
+            {
+                ProtoBuf.VendingMachine.SellOrder o = vm.sellOrders.sellOrders[i];
+                if (o == null)
+                    continue;
+                if (o.itemToSellID == _bookDef.itemid && o.currencyID == _pageDef.itemid)
+                    return o.inStock;
+            }
+            return -1;
+        }
+
+        /// <summary>Free a slot when the shop inventory is full.</summary>
+        private void EnsureInventorySpaceForBooks(NPCVendingMachine vm)
+        {
+            if (vm?.inventory == null || _bookDef == null)
+                return;
+            if (CountBooksInShop(vm) > 0)
+                return;
+            if (vm.inventory.itemList.Count < vm.inventory.capacity)
+                return;
+
+            // Prefer removing a scrap stack to make room for books.
+            for (int i = vm.inventory.itemList.Count - 1; i >= 0; i--)
+            {
+                Item it = vm.inventory.itemList[i];
+                if (it?.info == null)
+                    continue;
+                if (_scrapDef != null && it.info.itemid == _scrapDef.itemid)
+                {
+                    it.RemoveFromContainer();
+                    it.Remove();
+                    return;
+                }
+            }
+
+            // Last resort: remove any non-book stack.
+            for (int i = vm.inventory.itemList.Count - 1; i >= 0; i--)
+            {
+                Item it = vm.inventory.itemList[i];
+                if (it?.info == null || it.info.itemid == _bookDef.itemid)
+                    continue;
+                it.RemoveFromContainer();
+                it.Remove();
+                return;
+            }
+        }
+
+        private void RestockBooks(NPCVendingMachine vm)
+        {
+            if (vm?.inventory == null || _bookDef == null)
+                return;
+
+            EnsureInventorySpaceForBooks(vm);
+
+            int have = CountBooksInShop(vm);
+            int need = _config.BanditBookStock - have;
+            if (need <= 0)
+                return;
+
+            bool wasActive = vm.transactionActive;
+            vm.transactionActive = true;
+            try
+            {
+                // Keep freeing scrap slots until books fit or no scrap left.
+                for (int attempt = 0; attempt < 8 && CountBooksInShop(vm) < _config.BanditBookStock; attempt++)
+                {
+                    int stillNeed = _config.BanditBookStock - CountBooksInShop(vm);
+                    Item stack = ItemManager.Create(_bookDef, stillNeed);
+                    if (stack == null)
+                        return;
+                    if (stack.MoveToContainer(vm.inventory))
+                        break;
+
+                    stack.Remove();
+                    EnsureInventorySpaceForBooks(vm);
+                    Item one = ItemManager.Create(_bookDef, 1);
+                    if (one == null)
+                        break;
+                    if (!one.MoveToContainer(vm.inventory))
+                    {
+                        one.Remove();
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                vm.transactionActive = wasActive;
+            }
         }
 
         /// <summary>
@@ -360,7 +805,7 @@ namespace Oxide.Plugins
             }
 
             if (made > 0)
-                player.ChatMessage("Авто: " + made + "× Blueprint Book з " + (made * _config.PagesPerBook) + " page. Також /bpup.");
+                player.ChatMessage("Авто: " + made + "× Blueprint Book з " + (made * _config.PagesPerBook) + " page.");
         }
 
         private void CmdUpgrade(BasePlayer player, string command, string[] args)

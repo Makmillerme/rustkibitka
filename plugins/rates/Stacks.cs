@@ -3,9 +3,9 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Stacks", "FarmKibitka", "1.0.0")]
+    [Info("Stacks", "Hazyava", "1.0.0")]
     [Description("Raises stack sizes for farm resources (wood, ores, cloth) to 5000.")]
-    public class FarmStacks : RustPlugin
+    public class Stacks : RustPlugin
     {
         private Configuration _config;
         private readonly Dictionary<string, int> _original = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -73,12 +73,12 @@ namespace Oxide.Plugins
         {
             if (!_config.Enabled)
             {
-                Puts("FarmStacks disabled in config.");
+                Puts("Stacks disabled in config.");
                 return;
             }
 
             ApplyStacks();
-            Puts("FarmStacks v1.0.0: applied " + _original.Count + " resource stack(s) → " + _config.DefaultStack);
+            Puts("Stacks v1.0.0: applied " + _original.Count + " resource stack(s) → " + _config.DefaultStack);
         }
 
         private void Unload()

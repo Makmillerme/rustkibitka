@@ -1,8 +1,8 @@
 # Craft Menu (Hazyava)
 
-**Мета:** recipe **N× Blueprint Page → 1× Blueprint Book** біля верстака. Vanilla craft UI **не** показує server recipes — `FarmBlueprintFlux.RegisterServerCraftRecipes` лишається `false`.
+**Мета:** recipe **N× Blueprint Page → 1× Blueprint Book** біля верстака. Vanilla craft UI **не** показує server recipes — `BlueprintFlux.RegisterServerCraftRecipes` лишається `false`.
 
-**Backup:** `/bpup` + `AutoCombinePages` у `FarmBlueprintFlux`.
+**Backup:** `/bpup` + `AutoCombinePages` у `BlueprintFlux`.
 
 ## Встановлення
 
@@ -19,11 +19,11 @@
    - Category: Resources / Components
    - Workbench tier: **1** (доступно з T1+)
    - Research cost: `0` (за замовчуванням unlocked) **або** scrap за балансом
-   - Ingredients: `blueprintpage` × **PagesPerBook** (зараз у FarmBlueprintFlux default = **10**)
+   - Ingredients: `blueprintpage` × **PagesPerBook** (зараз у BlueprintFlux default = **10**)
    - Craft time: `5`–`15` с
 6. Імпорт: `/craftmenu config <share-code>` або ручний JSON після першого запуску.
 
-## Синхрон з FarmBlueprintFlux
+## Синхрон з BlueprintFlux
 
 | Параметр | Значення |
 |----------|----------|

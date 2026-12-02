@@ -1,0 +1,8 @@
+{
+  "VanishCommand": "vanish",
+  "Vanished": "Vanish: <color=orange> Увімкнено </color>",
+  "Reappear": "Vanish: <color=orange> Вимкнено </color>",
+  "NoPerms": "У вас немає дозволу на цю дію",
+  "PermanentVanish": "Ви в режимі постійного vanish",
+  "NoPlayers": "Гравців не знайдено за id: {0}"
+}

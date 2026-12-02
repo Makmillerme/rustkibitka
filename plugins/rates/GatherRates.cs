@@ -4,9 +4,9 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Gather Rates", "FarmKibitka", "1.0.0")]
+    [Info("Gather Rates", "Hazyava", "1.0.0")]
     [Description("Server-wide gather multiplier for ore, wood, cloth, collectibles, crops.")]
-    public class FarmGatherRates : RustPlugin
+    public class GatherRates : RustPlugin
     {
         private Configuration _config;
 
@@ -73,7 +73,7 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            Puts("FarmGatherRates v1.0.0: default x" + _config.DefaultMultiplier + " enabled=" + _config.Enabled);
+            Puts("GatherRates v1.0.0: default x" + _config.DefaultMultiplier + " enabled=" + _config.Enabled);
         }
 
         private void Init()

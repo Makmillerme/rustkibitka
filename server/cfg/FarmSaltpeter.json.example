@@ -1,0 +1,19 @@
+{
+  "Enabled": true,
+  "Shortname": "coal",
+  "SkinId": 3848576658,
+  "DisplayNameUk": "Селітра",
+  "DisplayNameEn": "Saltpeter",
+  "BlockRecycler": true,
+  "SaltpeterFertilizer": 30,
+  "SaltpeterCharcoal": 10,
+  "SaltpeterOutput": 10,
+  "SaltpeterMixSeconds": 1.0,
+  "SaltpeterWorkbench": 1,
+  "GunpowderCharcoal": 30,
+  "GunpowderSulfur": 20,
+  "GunpowderSaltpeter": 20,
+  "GunpowderOutput": 10,
+  "GunpowderMixSeconds": 1.0,
+  "GunpowderWorkbench": 1
+}

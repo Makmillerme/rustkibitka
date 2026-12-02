@@ -19,6 +19,10 @@ server.tickrate 30
 # Local / godmode: buried spawn would otherwise climb InsideTerrain to kick (level 200).
 antihack.terrain_protection 0
 
+# Power Plant grid: leave OFF so players advance fuses themselves.
+# (Do NOT set powergrid.simulatepowerplantfuses 1 on public wipe.)
+# powergrid.simulatepowerplantfuses 0
+
 # Rust+ companion — also pass +app.port / +app.publicip on launch (see .env.local).
 # app.port 28082
 # app.publicip YOUR.PUBLIC.IP

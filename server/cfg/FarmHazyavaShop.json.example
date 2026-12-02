@@ -1,0 +1,20 @@
+{
+  "Enabled": true,
+  "ShopName": "Hazyava",
+  "PosX": 701.619446,
+  "PosY": 27.09,
+  "PosZ": 462.475037,
+  "Yaw": 272.6,
+  "GroundYOffset": 0.02,
+  "_comment_placement": "Outpost wall: aim bottom-front; yaw=wall+180; origin=aim-forward*0.55. World UI may still say Components; map shows Hazyava.",
+  "_comment_catalog": "Guns only, no T1/pistols (7 rows fit NPC UI). Caps=glue skin 3847465403. AK=125.",
+  "Offers": [
+    { "SellShortname": "rifle.ak", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 125, "BpState": 0, "SellSkinId": 0, "Stock": 3 },
+    { "SellShortname": "hmlmg", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 150, "BpState": 0, "SellSkinId": 0, "Stock": 2 },
+    { "SellShortname": "smg.mp5", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 100, "BpState": 0, "SellSkinId": 0, "Stock": 3 },
+    { "SellShortname": "rifle.bolt", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 100, "BpState": 0, "SellSkinId": 0, "Stock": 4 },
+    { "SellShortname": "rifle.semiauto", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 65, "BpState": 0, "SellSkinId": 0, "Stock": 4 },
+    { "SellShortname": "smg.thompson", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 60, "BpState": 0, "SellSkinId": 0, "Stock": 4 },
+    { "SellShortname": "smg.2", "SellAmount": 1, "CurrencyShortname": "glue", "CurrencySkinId": 3847465403, "CurrencyAmount": 55, "BpState": 0, "SellSkinId": 0, "Stock": 5 }
+  ]
+}

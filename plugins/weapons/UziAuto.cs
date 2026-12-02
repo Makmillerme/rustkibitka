@@ -10,16 +10,17 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Weapon Modes", "FarmKibitka", "2.7.0")]
-    [Description("Uzi unfolded auto; M16 Burst↔Auto.")]
-    public class FarmWeaponModes : RustPlugin
+    [Info("Uzi Auto", "Hazyava", "1.0.0")]
+    [Description("Uzi unfolded stock → server full-auto.")]
+    public class UziAuto : RustPlugin
     {
+        [PluginReference] private Plugin AdmTool;
         // --- Component shortnames ---
         private const string ShortUzi = "smg.uzi";
         private const string ShortM16 = "m16a2";
         private const string ShortMp5 = "smg.mp5";
         private const string ShortLr = "rifle.lr300";
-        private const string ModeDotsUi = "FarmWeaponModes.Dots";
+        private const string ModeDotsUi = "UziAuto.Dots";
 
         // Vanilla ToggleFireMode toggles this flag (see BaseProjectile.ToggleFireMode IL).
         private const BaseEntity.Flags BurstToggleFlag = (BaseEntity.Flags)16384; // Reserved6
@@ -37,7 +38,7 @@ namespace Oxide.Plugins
         private const float MaxTravelTime = 4f;
         private const int ProjectileMask = 1220225793;
 
-        private static FarmWeaponModes _plugin;
+        private static UziAuto _plugin;
         private static readonly Effect ReusableEffect = new Effect();
 
         private Configuration _config;
@@ -134,6 +135,8 @@ namespace Oxide.Plugins
 
             // No chat spam on M / firemode toggle.
             _config.NotifyModeChange = false;
+            _config.M16A2FireModes = false;
+            _config.UziUnfoldedFullAuto = true;
             SaveConfig();
         }
 
@@ -142,19 +145,17 @@ namespace Oxide.Plugins
         private void Init()
         {
             _plugin = this;
-            cmd.AddChatCommand("wmodes", this, nameof(CmdWeaponModes));
-            cmd.AddChatCommand("wauto", this, nameof(CmdWeaponAutoDebug));
-            cmd.AddChatCommand("fm", this, nameof(CmdFireModeToggle));
+            cmd.AddChatCommand("wuzi", this, nameof(CmdWeaponAutoDebug));
             LoadModes();
         }
 
         private void OnServerInitialized()
         {
-            _simulator = new GameObject("FarmWeaponModesSimulator").AddComponent<ProjectileSimulator>();
+            _simulator = new GameObject("UziAutoSimulator").AddComponent<ProjectileSimulator>();
             CacheBaselines();
             if (_m16Base != null && _lrBase != null)
                 Puts($"M16 repeatDelay={_m16Base.RepeatDelay:F3}s | LR repeatDelay={_lrBase.RepeatDelay:F3}s | AutoUseLrFireRate={_config.M16AutoUseLrFireRate}");
-            Puts($"FarmWeaponModes v2.7.0: Uzi={_config.UziUnfoldedFullAuto} M16={_config.M16A2FireModes} LrFx={!string.IsNullOrEmpty(_lrAttackFx)}");
+            Puts($"UziAuto v1.0.0: Uzi={_config.UziUnfoldedFullAuto} M16={_config.M16A2FireModes} LrFx={!string.IsNullOrEmpty(_lrAttackFx)} ammoVia=/at");
 
             // Re-apply after reload so held guns keep Auto + LR recoil.
             foreach (BasePlayer player in BasePlayer.activePlayerList)
@@ -206,7 +207,7 @@ namespace Oxide.Plugins
                 return;
 
             player.ChatMessage(
-                $"FarmWeaponModes\n" +
+                $"WeaponModes\n" +
                 $"  Uzi={_config.UziUnfoldedFullAuto} | M16={_config.M16A2FireModes}\n" +
                 "Uzi: open stock auto. M16: M Burst↔Auto.");
 
@@ -566,7 +567,7 @@ namespace Oxide.Plugins
         {
             try
             {
-                StoredModesData data = Interface.Oxide.DataFileSystem.ReadObject<StoredModesData>("FarmWeaponModes");
+                StoredModesData data = Interface.Oxide.DataFileSystem.ReadObject<StoredModesData>("UziAuto");
                 _itemModes.Clear();
                 if (data?.Modes == null)
                     return;
@@ -599,7 +600,7 @@ namespace Oxide.Plugins
                 foreach (KeyValuePair<ulong, FireModeKind> kv in _itemModes)
                     data.Modes[kv.Key.ToString()] = kv.Value.ToString();
 
-                Interface.Oxide.DataFileSystem.WriteObject("FarmWeaponModes", data);
+                Interface.Oxide.DataFileSystem.WriteObject("UziAuto", data);
                 _modesDirty = false;
             }
             catch (Exception ex)
@@ -739,15 +740,15 @@ namespace Oxide.Plugins
                 return;
 
             // Per-entity copy so we never mutate shared prefab ScriptableObject.
-            if (weapon.recoilProperties.name != null && weapon.recoilProperties.name.IndexOf("(FarmMode)", StringComparison.Ordinal) >= 0)
+            if (weapon.recoilProperties.name != null && weapon.recoilProperties.name.IndexOf("(Mode)", StringComparison.Ordinal) >= 0)
                 return;
 
             RecoilProperties clone = UnityEngine.Object.Instantiate(weapon.recoilProperties);
-            clone.name = weapon.recoilProperties.name + " (FarmMode)";
+            clone.name = weapon.recoilProperties.name + " (Mode)";
             if (weapon.recoilProperties.newRecoilOverride != null)
             {
                 RecoilProperties nested = UnityEngine.Object.Instantiate(weapon.recoilProperties.newRecoilOverride);
-                nested.name = weapon.recoilProperties.newRecoilOverride.name + " (FarmMode)";
+                nested.name = weapon.recoilProperties.newRecoilOverride.name + " (Mode)";
                 clone.newRecoilOverride = nested;
             }
 
@@ -1081,7 +1082,7 @@ namespace Oxide.Plugins
                 ForceM16AutoClientState(weapon);
 
             int ammo = weapon.primaryMagazine.contents;
-            bool adminInfinite = IsAdminPlayer(player);
+            bool adminInfinite = IsAdmToolAmmoActive(player);
             if (ammo <= 0 || (!adminInfinite && ammo > state.LastAmmo))
             {
                 StopAutoFire(state);
@@ -1127,13 +1128,20 @@ namespace Oxide.Plugins
             RegisterShot(state, weapon, now);
             // Slightly softer than raw LR punch so stacked server ticks don't feel like a burst jump.
             if (ViewKick && (ViewKickPitchScale > 0f || ViewKickYawScale > 0f))
-                SendViewKick(weapon, aiming, shortname == ShortM16 ? 0.82f : 1f, shortname == ShortM16 ? 0.9f : 1f);
+            {
+                float pitchMul = shortname == ShortM16 ? 0.82f : (isUzi ? 1.25f : 1f);
+                float yawMul = shortname == ShortM16 ? 0.9f : (isUzi ? 1.15f : 1f);
+                SendViewKick(player, weapon, aiming, pitchMul, yawMul);
+            }
 
             state.LastAmmo = weapon.primaryMagazine.contents;
         }
 
         private static void StopAutoFire(FireState state)
         {
+            if (state == null)
+                return;
+
             if (state.Timer != null)
             {
                 state.Timer.Destroy();
@@ -1233,8 +1241,11 @@ namespace Oxide.Plugins
             return Mathf.Max(0f, cone);
         }
 
-        private static void SendViewKick(BaseProjectile weapon, bool aiming, float pitchMul = 1f, float yawMul = 1f)
+        private static void SendViewKick(BasePlayer player, BaseProjectile weapon, bool aiming, float pitchMul = 1f, float yawMul = 1f)
         {
+            if (weapon == null)
+                return;
+
             float scale = 1f;
             float pitch = 0.8f;
             float yaw = UnityEngine.Random.Range(-0.3f, 0.3f);
@@ -1257,19 +1268,39 @@ namespace Oxide.Plugins
             }
 
             scale *= ProjectileWeaponMod.Mult(weapon, ProjectileWeaponMod.SelectRecoil, ProjectileWeaponMod.SelectScalar);
-            weapon.SendPunch(
-                new Vector3(-pitch * scale * ViewKickPitchScale * pitchMul, yaw * scale * ViewKickYawScale * yawMul, 0f),
-                Mathf.Max(0.02f, duration));
+            Vector3 punch = new Vector3(
+                -Mathf.Max(0.35f, pitch) * scale * ViewKickPitchScale * pitchMul,
+                yaw * scale * ViewKickYawScale * yawMul,
+                0f);
+            float take = Mathf.Clamp(duration, 0.04f, 0.12f);
+
+            // Prefer explicit owner target — SendPunch uses GetOwnerPlayer() which can be null mid-tick.
+            if (player != null && player.IsConnected)
+                weapon.ClientRPC(RpcTarget.Player("CL_Punch", player), punch, take);
+            else
+                weapon.SendPunch(punch, take);
         }
 
-        private static bool IsAdminPlayer(BasePlayer player)
+        private bool IsAdmToolAmmoActive(BasePlayer player)
         {
-            return player != null && player.Connection != null && player.Connection.authLevel >= 1;
+            if (player == null)
+                return false;
+            if (AdmTool == null || !AdmTool.IsLoaded)
+                return false;
+            try
+            {
+                object r = AdmTool.Call("IsAdmToolActive", (ulong)player.userID);
+                return r is bool b && b;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
-        private static void TryRefillAdminAmmo(BasePlayer player, BaseProjectile weapon)
+        private void TryRefillAdminAmmo(BasePlayer player, BaseProjectile weapon)
         {
-            if (!IsAdminPlayer(player) || weapon == null || weapon.primaryMagazine == null)
+            if (!IsAdmToolAmmoActive(player) || weapon == null || weapon.primaryMagazine == null)
                 return;
 
             var mag = weapon.primaryMagazine;

@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Bow Rockets", "FarmKibitka", "1.1.0")]
+    [Info("Bow Rockets", "Hazyava", "1.1.1")]
     [Description("Fun: hunting/compound/crossbow fire a volley of rockets.")]
-    public class FarmBowRockets : RustPlugin
+    public class BowRockets : RustPlugin
     {
         private const string PrefabRocket = "assets/prefabs/ammo/rocket/rocket_basic.prefab";
-        private const string PermUse = "farmbowrockets.use";
+        private const string PermUse = "bowrockets.use";
 
         private Configuration _config;
         private readonly HashSet<ulong> _disabled = new HashSet<ulong>();
@@ -75,10 +75,12 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            Puts("FarmBowRockets v1.1.0: count=" + _config.RocketCount + " (use /admtool or /br)");
+            Puts("BowRockets v1.1.1: count=" + _config.RocketCount + " (use /admtool or /br)");
         }
 
-        /// <summary>Called by FarmAdmTool via Plugin.Call.</summary>
+        private static ulong Pid(BasePlayer player) => player == null ? 0UL : (ulong)player.userID;
+
+        /// <summary>Called by AdmTool via Plugin.Call(userId, on).</summary>
         private void AdmToolSet(ulong userId, bool on)
         {
             if (on)
@@ -90,6 +92,22 @@ namespace Oxide.Plugins
             {
                 _admTool.Remove(userId);
             }
+        }
+
+        /// <summary>API for AdmPanel while session active.</summary>
+        private void SetSessionBow(ulong userId, bool on)
+        {
+            if (!_admTool.Contains(userId))
+                return;
+            if (on)
+                _disabled.Remove(userId);
+            else
+                _disabled.Add(userId);
+        }
+
+        private bool IsSessionBowOn(ulong userId)
+        {
+            return _admTool.Contains(userId) && !_disabled.Contains(userId);
         }
 
         private void CmdToggle(BasePlayer player, string command, string[] args)
@@ -105,22 +123,32 @@ namespace Oxide.Plugins
             }
 
             // With DefaultOffUntilToggle: first /br enables; then toggles off via _disabled.
-            if (_admTool.Contains(player.userID))
+            ulong id = Pid(player);
+            if (_admTool.Contains(id))
             {
-                player.ChatMessage("Bow Rockets: керується /admtool — вимкни admtool або залиш ON");
+                if (_disabled.Contains(id))
+                {
+                    _disabled.Remove(id);
+                    player.ChatMessage("Bow Rockets: ON (адмін-сесія)");
+                }
+                else
+                {
+                    _disabled.Add(id);
+                    player.ChatMessage("Bow Rockets: OFF (адмін-сесія)");
+                }
                 return;
             }
 
             if (IsPlayerEnabled(player))
             {
-                _optIn.Remove(player.userID);
-                _disabled.Add(player.userID);
+                _optIn.Remove(id);
+                _disabled.Add(id);
                 player.ChatMessage("Bow Rockets: OFF");
             }
             else
             {
-                _disabled.Remove(player.userID);
-                _optIn.Add(player.userID);
+                _disabled.Remove(id);
+                _optIn.Add(id);
                 player.ChatMessage("Bow Rockets: ON (лук стріляє " + _config.RocketCount + " ракетами)");
             }
         }
@@ -129,12 +157,13 @@ namespace Oxide.Plugins
         {
             if (player == null)
                 return false;
-            if (_admTool.Contains(player.userID))
-                return true;
-            if (_disabled.Contains(player.userID))
+            ulong id = Pid(player);
+            if (_admTool.Contains(id))
+                return !_disabled.Contains(id);
+            if (_disabled.Contains(id))
                 return false;
             if (_config.DefaultOffUntilToggle)
-                return _optIn.Contains(player.userID);
+                return _optIn.Contains(id);
             return true;
         }
 

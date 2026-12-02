@@ -5,30 +5,38 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Adm Tool", "FarmKibitka", "1.1.0")]
-    [Description("Admin toolkit: god + ammo + noreload + bow rockets + bots ignore. /admtool on|off")]
-    public class FarmAdmTool : RustPlugin
+    [Info("Adm Combat", "Hazyava", "1.1.0")]
+    [Description("God, ammo, NPC ignore, unbreakable weapons while AdmTool /at ON")]
+    public class AdmCombat : RustPlugin
     {
         private const string PrefabRocket = "assets/prefabs/ammo/rocket/rocket_basic.prefab";
 
-        [PluginReference] private Plugin LocalGod;
-        [PluginReference] private Plugin LocalAmmo;
-        [PluginReference] private Plugin FarmBowRockets;
+        [PluginReference] private Plugin AdmTool;
+        [PluginReference] private Plugin BowRockets;
 
-        private readonly HashSet<ulong> _active = new HashSet<ulong>();
+        private readonly Dictionary<ulong, CombatFlags> _flags = new Dictionary<ulong, CombatFlags>();
+
+        private class CombatFlags
+        {
+            public bool God = true;
+            public bool Ammo = true;
+            public bool Unbreakable = true;
+            public bool BotsIgnore = true;
+        }
+
         private Configuration _config;
 
         private class Configuration
         {
+            public bool EnableGod = true;
+            public bool EnableAmmo = true;
+            public bool BotsIgnoreAdmin = true;
+            public bool UnbreakableWeapons = true;
+            public bool FallbackBowRockets = true;
             public int BowRocketCount = 5;
             public float BowSpread = 0.05f;
             public float BowSpeed = 40f;
             public float BowSpawnForward = 1.2f;
-            public bool FallbackGod = true;
-            public bool FallbackAmmo = true;
-            public bool FallbackBowRockets = true;
-            /// <summary>When admtool ON — scientists/animals/NPCs do not target the admin.</summary>
-            public bool BotsIgnoreAdmin = true;
         }
 
         protected override void LoadDefaultConfig()
@@ -61,91 +69,77 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            cmd.AddChatCommand("admtool", this, nameof(CmdAdmTool));
-            cmd.AddChatCommand("at", this, nameof(CmdAdmTool));
+            Puts("AdmCombat v1.1.0: per-player god/ammo/unbreak/bots flags while /at ON");
         }
 
-        private void OnServerInitialized()
+        private bool IsSessionActive(BasePlayer player)
         {
-            Puts("FarmAdmTool v1.1.0: /admtool on|off (god+ammo+noreload+bow+bots ignore)");
+            if (player == null || AdmTool == null || !AdmTool.IsLoaded)
+                return false;
+
+            object r = AdmTool.Call("IsAdmToolActive", (ulong)player.userID);
+            return r is bool b && b;
         }
 
-        private bool IsServerAdmin(BasePlayer player)
+        private CombatFlags FlagsOf(BasePlayer player)
         {
-            return player != null
-                   && !player.IsNpc
-                   && player.Connection != null
-                   && player.Connection.authLevel >= 1;
-        }
-
-        private bool IsActive(BasePlayer player)
-        {
-            return player != null && _active.Contains(player.userID);
-        }
-
-        private void CmdAdmTool(BasePlayer player, string command, string[] args)
-        {
-            if (!IsServerAdmin(player))
+            ulong id = (ulong)player.userID;
+            CombatFlags f;
+            if (!_flags.TryGetValue(id, out f) || f == null)
             {
-                player?.ChatMessage("AdmTool: лише адмін");
-                return;
+                f = new CombatFlags();
+                _flags[id] = f;
             }
-
-            string mode = args != null && args.Length > 0 ? args[0].Trim().ToLowerInvariant() : string.Empty;
-
-            if (mode == "on" || mode == "1" || mode == "enable")
-            {
-                SetActive(player, true);
-                return;
-            }
-
-            if (mode == "off" || mode == "0" || mode == "disable")
-            {
-                SetActive(player, false);
-                return;
-            }
-
-            if (mode == "status" || mode == "?")
-            {
-                player.ChatMessage("AdmTool: " + (IsActive(player) ? "ON" : "OFF"));
-                return;
-            }
-
-            SetActive(player, !IsActive(player));
+            return f;
         }
 
-        private void SetActive(BasePlayer player, bool on)
+        /// <summary>API: AdmTool / AdmPanel — reset or clear combat toggles with session.</summary>
+        private void OnAdmSession(ulong userId, bool on)
         {
-            if (player == null)
-                return;
-
             if (on)
-                _active.Add(player.userID);
+                _flags[userId] = new CombatFlags();
             else
-                _active.Remove(player.userID);
-
-            NotifyPlugins(player.userID, on);
-
-            if (on)
-            {
-                player.health = player.MaxHealth();
-                RefillSelectedAmmo(player, player.GetHeldEntity() as BaseProjectile);
-                player.ChatMessage("AdmTool: ON — god + ammo + no reload + bow rockets + bots ignore");
-            }
-            else
-            {
-                player.ChatMessage("AdmTool: OFF");
-            }
+                _flags.Remove(userId);
         }
 
-        private void NotifyPlugins(ulong userId, bool on)
+        /// <summary>API: feature = god|ammo|unbreak|bots</summary>
+        private bool GetFeature(ulong userId, string feature)
         {
-            try { LocalGod?.Call("AdmToolSet", userId, on); } catch { /* optional */ }
-            try { LocalAmmo?.Call("AdmToolSet", userId, on); } catch { /* optional */ }
-            try { FarmBowRockets?.Call("AdmToolSet", userId, on); } catch { /* optional */ }
+            CombatFlags f;
+            if (!_flags.TryGetValue(userId, out f) || f == null)
+                f = new CombatFlags();
+            switch ((feature ?? string.Empty).ToLowerInvariant())
+            {
+                case "god": return f.God;
+                case "ammo": return f.Ammo;
+                case "unbreak":
+                case "unbreakable": return f.Unbreakable;
+                case "bots":
+                case "botsignore": return f.BotsIgnore;
+                default: return false;
+            }
         }
 
-        /// <summary>Scientists / animals / Gen2 AI — do not target admtool-active admin.</summary>
+        /// <summary>API</summary>
+        private void SetFeature(ulong userId, string feature, bool on)
+        {
+            CombatFlags f;
+            if (!_flags.TryGetValue(userId, out f) || f == null)
+            {
+                f = new CombatFlags();
+                _flags[userId] = f;
+            }
+            switch ((feature ?? string.Empty).ToLowerInvariant())
+            {
+                case "god": f.God = on; break;
+                case "ammo": f.Ammo = on; break;
+                case "unbreak":
+                case "unbreakable": f.Unbreakable = on; break;
+                case "bots":
+                case "botsignore": f.BotsIgnore = on; break;
+            }
+        }
+
         private object OnNpcTarget(BaseEntity owner, BaseEntity entity)
         {
             return ShouldBotsIgnore(entity as BasePlayer) ? (object)true : null;
@@ -167,19 +161,16 @@ namespace Oxide.Plugins
                 return false;
             if (player == null || player.IsNpc)
                 return false;
-            return IsActive(player);
+            return IsSessionActive(player) && FlagsOf(player).BotsIgnore;
         }
 
         private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info)
         {
-            if (!_config.FallbackGod)
+            if (!_config.EnableGod)
                 return null;
 
             var player = entity as BasePlayer;
-            if (player == null || !IsActive(player))
-                return null;
-
-            if (LocalGod != null && LocalGod.IsLoaded)
+            if (player == null || !IsSessionActive(player) || !FlagsOf(player).God)
                 return null;
 
             info?.damageTypes?.ScaleAll(0f);
@@ -188,13 +179,11 @@ namespace Oxide.Plugins
 
         private object OnRunPlayerMetabolism(PlayerMetabolism metabolism, BaseCombatEntity entity)
         {
-            if (!_config.FallbackGod)
-                return null;
-            if (LocalGod != null && LocalGod.IsLoaded)
+            if (!_config.EnableGod)
                 return null;
 
             var player = entity as BasePlayer;
-            if (player == null || !IsActive(player))
+            if (player == null || !IsSessionActive(player) || !FlagsOf(player).God)
                 return null;
 
             metabolism.calories.value = metabolism.calories.max;
@@ -208,32 +197,83 @@ namespace Oxide.Plugins
             return null;
         }
 
-        private void OnWeaponFired(BaseProjectile projectile, BasePlayer player, ItemModProjectile mod, ProtoBuf.ProjectileShoot projectiles)
+        private object OnLoseCondition(Item item, ref float amount)
         {
-            if (!IsActive(player))
+            if (!_config.UnbreakableWeapons || item?.info == null)
+                return null;
+
+            BasePlayer player = item.GetOwnerPlayer();
+            if (player == null || !IsSessionActive(player) || !FlagsOf(player).Unbreakable)
+                return null;
+
+            if (!IsWeaponOrTool(item))
+                return null;
+
+            amount = 0f;
+            return true;
+        }
+
+        private static bool IsWeaponOrTool(Item item)
+        {
+            if (item?.info == null)
+                return false;
+
+            ItemCategory cat = item.info.category;
+            if (cat == ItemCategory.Weapon || cat == ItemCategory.Tool)
+                return true;
+
+            BaseEntity held = item.GetHeldEntity();
+            return held is AttackEntity || held is BaseProjectile || held is BaseMelee;
+        }
+
+        private static void RepairHeldWeapon(BasePlayer player)
+        {
+            if (player?.GetActiveItem() == null)
                 return;
 
-            if (_config.FallbackAmmo && (LocalAmmo == null || !LocalAmmo.IsLoaded))
+            Item item = player.GetActiveItem();
+            if (!IsWeaponOrTool(item))
+                return;
+
+            if (item.hasCondition)
+            {
+                item.condition = item.maxCondition;
+                item.MarkDirty();
+            }
+
+            BaseProjectile proj = item.GetHeldEntity() as BaseProjectile;
+            if (proj != null)
+                proj.SendNetworkUpdateImmediate();
+        }
+
+        private void OnWeaponFired(BaseProjectile projectile, BasePlayer player, ItemModProjectile mod, ProtoBuf.ProjectileShoot projectiles)
+        {
+            if (!IsSessionActive(player))
+                return;
+
+            CombatFlags flags = FlagsOf(player);
+            if (_config.UnbreakableWeapons && flags.Unbreakable)
+                RepairHeldWeapon(player);
+
+            if (_config.EnableAmmo && flags.Ammo)
                 RefillSelectedAmmo(player, projectile);
 
             if (_config.FallbackBowRockets && IsBow(projectile))
             {
-                if (FarmBowRockets == null || !FarmBowRockets.IsLoaded)
+                if (BowRockets == null || !BowRockets.IsLoaded)
                     FireRocketVolley(player);
             }
         }
 
         private void OnRocketLaunched(BasePlayer player, BaseEntity entity)
         {
-            if (!IsActive(player))
-                return;
-            if (!_config.FallbackAmmo || (LocalAmmo != null && LocalAmmo.IsLoaded))
+            if (!IsSessionActive(player) || !_config.EnableAmmo || !FlagsOf(player).Ammo)
                 return;
 
             RefillSelectedAmmo(player, player.GetHeldEntity() as BaseProjectile);
             NextFrame(() =>
             {
-                if (player == null || player.IsDestroyed || !IsActive(player))
+                if (player == null || player.IsDestroyed || !IsSessionActive(player) || !_config.EnableAmmo || !FlagsOf(player).Ammo)
                     return;
                 RefillSelectedAmmo(player, player.GetHeldEntity() as BaseProjectile);
             });
@@ -241,9 +281,7 @@ namespace Oxide.Plugins
 
         private object OnReloadWeapon(BasePlayer player, BaseProjectile projectile)
         {
-            if (!IsActive(player))
-                return null;
-            if (!_config.FallbackAmmo || (LocalAmmo != null && LocalAmmo.IsLoaded))
+            if (!IsSessionActive(player) || !_config.EnableAmmo || !FlagsOf(player).Ammo)
                 return null;
 
             RefillSelectedAmmo(player, projectile);
@@ -252,13 +290,27 @@ namespace Oxide.Plugins
 
         private object OnReloadMagazine(BasePlayer player, BaseProjectile projectile, int desiredAmount)
         {
-            if (!IsActive(player))
-                return null;
-            if (!_config.FallbackAmmo || (LocalAmmo != null && LocalAmmo.IsLoaded))
+            if (!IsSessionActive(player) || !_config.EnableAmmo || !FlagsOf(player).Ammo)
                 return null;
 
             RefillSelectedAmmo(player, projectile);
             return false;
+        }
+
+        private void OnActiveItemChanged(BasePlayer player, Item oldItem, Item newItem)
+        {
+            if (player == null || !_config.EnableAmmo)
+                return;
+
+            if (!IsSessionActive(player) || !FlagsOf(player).Ammo)
+                return;
+
+            NextTick(() =>
+            {
+                if (player == null || player.IsDestroyed || !IsSessionActive(player) || !FlagsOf(player).Ammo)
+                    return;
+                RefillSelectedAmmo(player, player.GetHeldEntity() as BaseProjectile);
+            });
         }
 
         private void RefillSelectedAmmo(BasePlayer player, BaseProjectile projectile)

@@ -1,0 +1,12 @@
+{
+  "Enabled": true,
+  "SkinId": 3849050205,
+  "DisplayName": "Антирадіаційний шприц",
+  "ResistFraction": 0.7,
+  "ResistSeconds": 300.0,
+  "SyringeCost": 1,
+  "PillsCost": 2,
+  "Output": 1,
+  "CraftSeconds": 5.0,
+  "Workbench": 2
+}

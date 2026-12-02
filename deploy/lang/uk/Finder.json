@@ -1,0 +1,18 @@
+{
+  "NotAllowed": "У вас немає дозволу на цю команду",
+  "MultiplePlayers": "Знайдено кількох гравців",
+  "NoResults": "Поки нічого не знайдено.",
+  "OutOfRange": "Цей ID поза діапазоном.",
+  "NoPlayers": "Відповідних гравців не знайдено.",
+  "NoPosition": "У цього гравця немає позиції.",
+  "NoBuildings": "Цей гравець ще нічого не збудував.",
+  "NoBags": "У цього гравця немає спальників.",
+  "NoCupboardPrivileges": "У цього гравця немає привілеїв шафи.",
+  "SelectTargetPlayer": "Потрібно вибрати цільового гравця.",
+  "SelectTargetFindID": "Потрібно вибрати findid.",
+  "CantTP": "Ви в консолі — телепорт недоступний!",
+  "ItemUsage": "Використання: <color=#FFFF00>/{0} item <ITEMNAME> <MINAMOUNT> опційно:<STEAMID></color>.",
+  "InvalidItemName": "Некоректна назва предмета.",
+  "SyntaxError": "Помилка синтаксису!\nвведіть <color=#FFFF00>/{0} <h | help></color> для довідки",
+  "FindSyntax": "Команди:\n<color=#FFFF00>/{0} <p | player> <ІМ'Я | STEAMID></color> — знайти гравця.\n<color=#FFFF00>/{0} <c | cupboard> <ІМ'Я | STEAMID></color> — шафи гравця.\n<color=#FFFF00>/{0} bag <ІМ'Я | STEAMID></color> — спальники.\n<color=#FFFF00>/{0} <b | building> <ІМ'Я | STEAMID></color> — будівлі.\n<color=#FFFF00>/{0} <i | item> <ITEMNAME> <MINAMOUNT></color> — предмети.\n<color=#FFFF00>/{0} tp FINDID</color> — телепорт до результату."
+}

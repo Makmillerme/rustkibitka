@@ -22,6 +22,8 @@ ExecStart=/opt/rustkibitka/carbon.sh \
   +rcon.web ${RUST_RCON_WEB} \
   +server.hostname "${RUST_HOSTNAME}" \
   +server.description "${RUST_DESCRIPTION}" \
+  +server.logoimage ${RUST_LOGOIMAGE} \
+  +server.headerimage ${RUST_HEADERIMAGE} \
   +server.maxplayers ${RUST_MAXPLAYERS} \
   +server.worldsize ${RUST_WORLDSIZE} \
   +server.seed ${RUST_SEED} \

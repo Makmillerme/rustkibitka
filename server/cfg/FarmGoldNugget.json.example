@@ -1,0 +1,11 @@
+{
+  "Enabled": true,
+  "SkinId": 3849049352,
+  "DisplayName": "Золотий самородок",
+  "ChancePercent": 1.5,
+  "Ores": [
+    "metal.ore",
+    "sulfur.ore",
+    "stones"
+  ]
+}

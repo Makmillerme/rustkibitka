@@ -1,0 +1,6 @@
+{
+  "NoPerms": "У вас немає дозволу на цю команду",
+  "NoPlayersFound": "Гравців не знайдено за ідентифікатором {0}",
+  "NoPlayersFoundRayCast": "Гравців не знайдено",
+  "ViewingPLayer": "Перегляд інвентаря <color=orange>{0}</color>"
+}

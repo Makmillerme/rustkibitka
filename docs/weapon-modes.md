@@ -1,8 +1,8 @@
 ﻿# Farm Weapon Modes
 
-Один плагін: [`plugins/FarmWeaponModes.cs`](../plugins/FarmWeaponModes.cs) **v2.7.0**  
-Конфіг: `server/runtime/carbon/configs/FarmWeaponModes.json`  
-Приклад: [`server/cfg/FarmWeaponModes.json.example`](../server/cfg/FarmWeaponModes.json.example)
+Один плагін: [`plugins/WeaponModes.cs`](../plugins/WeaponModes.cs) **v2.8.1**  
+Конфіг: `server/runtime/carbon/configs/WeaponModes.json`  
+Приклад: [`server/cfg/WeaponModes.json.example`](../server/cfg/WeaponModes.json.example)
 
 ## Увімкнення / вимкнення
 
@@ -15,7 +15,7 @@
 }
 ```
 
-Після змін: `c.reload FarmWeaponModes`.
+Після змін: `c.reload WeaponModes`.
 
 Чат: `/wmodes` — статус. `/fm` або `/wauto` — перемикання режиму (**лише M16**).
 
@@ -23,7 +23,7 @@
 
 | # | Зброя | Shortname | Поведінка |
 |---|-------|-----------|-----------|
-| 1 | Uzi | `smg.uzi` | Відкритий (unfolded) приклад → server full-auto |
+| 1 | Uzi | `smg.uzi` | Відкритий (unfolded) приклад → server full-auto (приклад не чіпаємо; ADS лишається). Viewmodel Attack-цикл лише на 1-му клієнтському пострілі — далі `CL_Punch` |
 | 2 | M16A2 | `m16a2` | **M**: Burst ↔ Auto; Auto ≈ LR-300 recoil / FX / firerate |
 
 ## Перемикання

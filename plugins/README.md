@@ -1,39 +1,83 @@
-# Carbon plugins
+# Carbon plugins (source tree)
 
-Oxide-compatible `.cs` sources for FarmKibitka / **Hazyava**.
+Oxide-compatible `.cs` для FarmKibitka / **Hazyava**.
 
-## First-party
+Carbon вантажить лише **плоский** `carbon/plugins/*.cs`. У репо — дерево категорій; збірка через **Plugin Organizer**.
+
+```text
+plugins/
+  organizer/manifest.json   # контролер (карта файлів)
+  admin/custom/             # наші адмін-тулзи
+  admin/foss/               # FOSS admin stack
+  menus/                    # CUI меню
+  items/                    # предмети / скіни
+  recipes/                  # рецепти / BP
+  shop/                     # магазини
+  rates/                    # gather/loot/stacks/recycler
+  weapons/                  # режими вогню
+  buffs/                    # бафи (поки порожньо)
+```
+
+## Organizer
+
+1. Редагуєш `.cs` у папці категорії.
+2. Новий файл — додай у [`organizer/manifest.json`](organizer/manifest.json).
+3. Локально:
+
+```powershell
+.\deploy\plugin-organizer.ps1
+```
+
+VPS: `vps-update.sh` викликає `deploy/plugin-organizer.sh`.
+
+Деталі: [`organizer/README.md`](organizer/README.md).
+
+## Каталог
+
+### admin/custom
 
 | Plugin | Role |
 |--------|------|
-| `FarmRecyclerTypes` | Yellow/Green/Red rates; oil via MonumentsRecycler local offsets (no lab/silo spawn) |
-| `FarmBlueprintFlux` | BP recycle + `/bpup` + AutoCombine; **не** вмикати `RegisterServerCraftRecipes` |
-| `FarmWeaponModes` | Uzi / M16 / LR fire modes |
-| `FarmBowRockets` | Admin bow rockets |
-| `FarmAdmTool` | `/admtool` god+ammo+bots ignore |
-| `FarmGatherRates` | Gather multipliers |
-| `FarmLootRates` | Loot / BP fragment rates |
-| `FarmStacks` | Resource stack sizes |
+| `AdmTool` | `/at` майстер-режим; `/atsurface`, `/giveadmin` |
+| `AdmPanel` | `/admin` — CUI панель тулзів (+ `/admin help`) |
+| `AdmCombat` | god/ammo/NPC (коли режим ON) |
+| `AdmCreative` | creative / free craft-build |
+| `AdmCombat` | god/ammo/NPC ignore (коли `/at` ON) |
+| `AdmCreative` | creative + free craft/build (коли `/at` ON) |
+| `BowRockets` | `/br` ракети з лука (через `/at`) |
 
-## Local-dev only (не деплоїти на VPS як фічі)
+### admin/foss
 
 | Plugin | Role |
 |--------|------|
-| `LocalAmmo` | `/lammo` infinite ammo; optional hook з `FarmAdmTool` |
-| `LocalGod` | `/lgod` + terrain rescue; optional hook з `FarmAdmTool` |
+| `Vanish` | `/vanish` |
+| `RemoverTool` | `/remove` |
+| `AdminRadar` | `/radar` |
+| `NTeleportation` | `/tp`, homes |
+| `InventoryViewer` | `/viewinv` |
+| `EntityOwner` | `/prod` |
+| `Finder` | `/find` |
+| `PlayerAdministration` | `/padmin` |
 
-На прод VPS достатньо `FarmAdmTool` з `FallbackAmmo` / без Local*.
+### menus / items / recipes / shop / rates / weapons
 
-## Paid (Codefling) — не в git
+| Plugin | Folder | Role |
+|--------|--------|------|
+| `CraftMenu` | menus | `/craft` CUI |
+| `GoldNugget` | items | золотий самородок |
+| `Saltpeter` | items | селітра / порох у craft |
+| `HazyavaBottle` | items | пляшка Газяви + лут |
+| `HazyavaCap` | items | кришка Газяви |
+| `AntiradSyringe` | items | антирад-шприц |
+| `BlueprintFlux` | recipes | page→book / recycle |
+| `HazyavaShop` | shop | автомат «Газява» |
+| `GatherRates` | rates | gather |
+| `LootRates` | rates | loot |
+| `Stacks` | rates | стеки |
+| `RecyclerTypes` | rates | рециклери |
+| `UziAuto` | weapons | Uzi full-auto |
+| `M16Modes` | weapons | M16 Burst↔Auto |
 
-| Потреба | Плагін | Docs |
-|---------|--------|------|
-| Page→Book UI на WB | **Craft Menu** | [`docs/paid-plugins/craft-menu.md`](../docs/paid-plugins/craft-menu.md) |
-| Меню сервера | **ServerPanel** | [`docs/paid-plugins/server-panel.md`](../docs/paid-plugins/server-panel.md) |
-| Іконки URL | Image Library (free) | `deploy/install-paid-plugins.ps1 -ImageLibrary` |
-
-Файли: `third_party/paid/*.cs` → `deploy/install-paid-plugins.ps1`.
-
-## Deploy
-
-Copy into `server/runtime/carbon/plugins/` (local) or `/opt/rustkibitka/carbon/plugins/` (VPS), then `c.reload <Name>`.
+Адмін-команди: [`docs/admin-commands.md`](../docs/admin-commands.md).  
+Скіни газяви: [`branding/stickers/README.md`](../branding/stickers/README.md).  
+UK strings: `deploy/lang/uk/`.

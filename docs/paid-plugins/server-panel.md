@@ -38,7 +38,7 @@ BloodRust-рівень меню: категорії, кольори, сторі�
 | `/bpup` | усі | 10× Blueprint Page → Book |
 | `/fm` | усі | fire mode (де дозволено) |
 | `/sp` | усі | це меню |
-| `/admtool` | admin | god+ammo (local + FarmAdmTool) |
+| `/admtool` | admin | god+ammo (local + AdmTool) |
 
 ### Discord / Wipe
 

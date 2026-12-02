@@ -6,9 +6,9 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Farm Recycler Types", "FarmKibitka", "1.2.9")]
+    [Info("Recycler Types", "Hazyava", "1.2.9")]
     [Description("Safe→Yellow; light→Green; heavy→Red; spawn missing monument recyclers.")]
-    public class FarmRecyclerTypes : RustPlugin
+    public class RecyclerTypes : RustPlugin
     {
         private const string RecyclerPrefab = "assets/bundled/prefabs/static/recycler_static.prefab";
 
@@ -276,7 +276,7 @@ namespace Oxide.Plugins
                     failed++;
             }
 
-            Puts("FarmRecyclerTypes spawn (" + reason + "): spawned=" + spawned
+            Puts("RecyclerTypes spawn (" + reason + "): spawned=" + spawned
                 + " alreadyHad=" + skippedHas + " safeSkipped=" + skippedSafe + " failed=" + failed);
         }
 
@@ -561,7 +561,7 @@ namespace Oxide.Plugins
                 else skip++;
             }
 
-            Puts("FarmRecyclerTypes (" + reason + "): Yellow=" + y + " Green=" + g + " Red=" + r + " skip=" + skip
+            Puts("RecyclerTypes (" + reason + "): Yellow=" + y + " Green=" + g + " Red=" + r + " skip=" + skip
                 + " (vanilla rates: Y40%/G50%/R75%)");
         }
 

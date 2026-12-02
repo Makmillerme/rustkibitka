@@ -47,15 +47,9 @@ if ($ImageLibrary) {
     Write-Host "Installed ImageLibrary.cs"
 }
 
-# Sync first-party Farm* from plugins/
-$srcPlugins = Join-Path $RepoRoot 'plugins'
-Get-ChildItem -Path $srcPlugins -Filter 'Farm*.cs' | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $pluginsDir $_.Name) -Force
-}
-Get-ChildItem -Path $srcPlugins -Filter 'Local*.cs' | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $pluginsDir $_.Name) -Force
-}
-Write-Host 'Synced Farm* + Local* from plugins/'
+# Flatten first-party + FOSS via Plugin Organizer (plugins/** -> carbon/plugins)
+& (Join-Path $PSScriptRoot 'plugin-organizer.ps1') -RepoRoot $RepoRoot -Dest $pluginsDir
+Write-Host 'Synced repo plugins via Plugin Organizer'
 
 if ($Reload -and $copied.Count -gt 0) {
     Write-Host 'Reload hint (RCON): c.reload CraftMenu ; c.reload ServerPanel ; c.reload ImageLibrary'

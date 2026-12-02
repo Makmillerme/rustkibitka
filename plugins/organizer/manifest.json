@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "description": "Hazyava plugin map — Plugin Organizer flattens these into carbon/plugins/*.cs",
+  "categories": {
+    "admin/custom": [
+      "AdmTool.cs",
+      "AdmCombat.cs",
+      "AdmCreative.cs",
+      "AdmPanel.cs",
+      "BowRockets.cs"
+    ],
+    "admin/foss": [
+      "Vanish.cs",
+      "AdminRadar.cs",
+      "RemoverTool.cs",
+      "NTeleportation.cs",
+      "InventoryViewer.cs",
+      "EntityOwner.cs",
+      "Finder.cs",
+      "PlayerAdministration.cs"
+    ],
+    "menus": [
+      "CraftMenu.cs"
+    ],
+    "items": [
+      "GoldNugget.cs",
+      "Saltpeter.cs",
+      "HazyavaBottle.cs",
+      "HazyavaCap.cs",
+      "AntiradSyringe.cs"
+    ],
+    "recipes": [
+      "BlueprintFlux.cs"
+    ],
+    "shop": [
+      "HazyavaShop.cs"
+    ],
+    "rates": [
+      "GatherRates.cs",
+      "LootRates.cs",
+      "Stacks.cs",
+      "RecyclerTypes.cs"
+    ],
+    "weapons": [
+      "UziAuto.cs",
+      "M16Modes.cs"
+    ],
+    "buffs": []
+  }
+}
