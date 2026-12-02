@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.3.0")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.4.0")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -116,6 +116,8 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
         [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
         [JsonProperty("Open button size")] public int OpenSize = 30;
+        [JsonProperty("Map note icon height")] public int NoteIcon = 16;
+        [JsonProperty("Death marker icon height")] public int DeathIcon = 22;
     }
 
     protected override void LoadDefaultConfig() => _config = new ConfigData();
@@ -139,6 +141,10 @@ public class MiniMapRound : RustPlugin
         if (_config.MarkRefresh < 0.1f) _config.MarkRefresh = 0.1f;
         if (_config.OpenSize < 28) _config.OpenSize = 28;
         if (_config.OpenSize > 96) _config.OpenSize = 96;
+        if (_config.NoteIcon < 8) _config.NoteIcon = 8;
+        if (_config.NoteIcon > 48) _config.NoteIcon = 48;
+        if (_config.DeathIcon < 8) _config.DeathIcon = 8;
+        if (_config.DeathIcon > 64) _config.DeathIcon = 64;
         if (_config.Resolution < 1024) _config.Resolution = 1024;
         if (_config.Resolution > 4096) _config.Resolution = 4096;
         if (_config.MaxKb < 200) _config.MaxKb = 200;
@@ -1032,6 +1038,8 @@ public class MiniMapRound : RustPlugin
         Keep("mask", Path.Combine(folder, "mask.png"));
         Keep("ring", Path.Combine(folder, "ring.png"));
         Keep("open", Path.Combine(folder, "open.png"));
+        Keep("death", Path.Combine(folder, "death.png"));
+        for (var i = 0; i < PinFiles.Length; i++) Keep("pin" + i, Path.Combine(folder, PinFiles[i] + ".png"));
         Keep("mark", Path.Combine(folder, "player.png"));
     }
 
@@ -1166,13 +1174,22 @@ public class MiniMapRound : RustPlugin
         public string Color;
         public float Radius;
         public string Label;
+        // Optional picture (key in _art) that stands on the point with its bottom centre, instead of the round dot.
+        public string Icon;
+        public float IconW;
+        public float IconH;
     }
+
+    // The five colours of the in-game map notes, by the number of the note colour: 1 yellow, 2 blue, 3 green, 4 red, 5 purple.
+    private static readonly string[] PinFiles = { "pin1_yellow", "pin2_blue", "pin3_green", "pin4_red", "pin5_purple" };
 
     private static readonly string[] NoteColors =
     {
-        "0.95 0.30 0.28 1", "0.98 0.62 0.15 1", "0.98 0.88 0.25 1", "0.45 0.85 0.35 1",
-        "0.30 0.78 0.90 1", "0.35 0.50 0.95 1", "0.70 0.45 0.95 1", "0.95 0.50 0.75 1"
+        "0.98 0.85 0.15 1", "0.25 0.55 0.95 1", "0.45 0.80 0.25 1", "0.90 0.22 0.20 1", "0.75 0.40 0.90 1"
     };
+
+    private const float PinAspect = 72f / 92f;
+    private const float DeathAspect = 68f / 110f;
 
     private void RefreshMarks()
     {
@@ -1256,12 +1273,23 @@ public class MiniMapRound : RustPlugin
                     {
                         var note = notes[i];
                         if (note == null) continue;
-                        var color = NoteColors[Mathf.Abs(note.colourIndex) % NoteColors.Length];
-                        want["n" + i] = Spec("n" + i, note.worldPosition.x, note.worldPosition.z, color, 3.2f, Short(note.label, 18));
+                        var shade = Mathf.Abs(note.colourIndex) % NoteColors.Length;
+                        var pin = Spec("n" + i, note.worldPosition.x, note.worldPosition.z, NoteColors[shade], 3.2f, Short(note.label, 18));
+                        pin.Icon = "pin" + shade;
+                        pin.IconH = _config.NoteIcon;
+                        pin.IconW = _config.NoteIcon * PinAspect;
+                        want["n" + i] = pin;
                     }
                 }
                 var death = state.deathMarker;
-                if (death != null) want["death"] = Spec("death", death.worldPosition.x, death.worldPosition.z, "0.95 0.18 0.18 1", 3.4f, "Death");
+                if (death != null)
+                {
+                    var skull = Spec("death", death.worldPosition.x, death.worldPosition.z, "0.95 0.18 0.18 1", 3.4f, _art.ContainsKey("death") ? "" : "Death");
+                    skull.Icon = "death";
+                    skull.IconH = _config.DeathIcon;
+                    skull.IconW = _config.DeathIcon * DeathAspect;
+                    want["death"] = skull;
+                }
                 var pings = state.pings;
                 if (pings != null)
                 {
@@ -1331,7 +1359,7 @@ public class MiniMapRound : RustPlugin
         {
             var spec = pair.Value;
             var at = spec.X.ToString("0.####", culture) + " " + spec.Y.ToString("0.####", culture);
-            var style = spec.Color + "|" + spec.Radius.ToString("0.#", culture) + "|" + spec.Label;
+            var style = spec.Color + "|" + spec.Radius.ToString("0.#", culture) + "|" + spec.Label + "|" + spec.Icon + "|" + spec.IconH.ToString("0.#", culture);
             string prior;
             if (have.TryGetValue(spec.Key, out prior))
             {
@@ -1369,10 +1397,28 @@ public class MiniMapRound : RustPlugin
                 new CuiRectTransformComponent { AnchorMin = at, AnchorMax = at, OffsetMin = "-1 -1", OffsetMax = "1 1" }
             }
         });
-        Bead(c, group, "0.04 0.04 0.05 0.92", spec.Radius + 1.2f);
-        Bead(c, group, spec.Color, spec.Radius);
-        if (spec.Label.Length == 0) return;
         var low = spec.Radius + 1.5f;
+        string icon;
+        if (!string.IsNullOrEmpty(spec.Icon) && _art.TryGetValue(spec.Icon, out icon))
+        {
+            // The sticker stands on the point: its bottom centre (the tip of the pin) is the position.
+            c.Add(new CuiElement
+            {
+                Parent = group,
+                Components =
+                {
+                    new CuiRawImageComponent { Png = icon, Color = "1 1 1 1" },
+                    new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = F(-spec.IconW / 2f) + " 0", OffsetMax = F(spec.IconW / 2f) + " " + F(spec.IconH) }
+                }
+            });
+            low = spec.IconH + 1f;
+        }
+        else
+        {
+            Bead(c, group, "0.04 0.04 0.05 0.92", spec.Radius + 1.2f);
+            Bead(c, group, spec.Color, spec.Radius);
+        }
+        if (spec.Label.Length == 0) return;
         c.Add(new CuiElement
         {
             Parent = group,

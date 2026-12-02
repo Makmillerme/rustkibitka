@@ -2,7 +2,7 @@
 
 Плагіни інтерфейсу поверх гри.
 
-## MiniMapRound 1.3.0 (на базі MixMods 1.0.8)
+## MiniMapRound 1.4.0 (на базі MixMods 1.0.8)
 
 Кругла мінікарта у правому верхньому куті. Оригінал: MixMods ([directory.mixapps.store/listing/minimap-round](https://directory.mixapps.store/listing/minimap-round)), SHA-256 архіву `5017f4f0f1b9c203e2ddf6eb8446e6668ee6001f95f1a3f6f0793009747a8f10`. Ліцензія: [`LICENCE.txt`](LICENCE.txt). Можна запускати і змінювати на своїх серверах, не можна продавати чи викладати на інші майданчики, у файлі лишається згадка MixMods.
 
@@ -25,9 +25,9 @@
 
 | Що | Звідки береться | Колір |
 |----|-----------------|-------|
-| Власні позначки гравця | `player.State.pointsOfInterest`: позначки, які гравець ставить на карті G. Колір за кольором позначки, підпис це її текст | 8 кольорів за індексом |
+| Власні позначки гравця | `player.State.pointsOfInterest`: позначки, які гравець ставить на карті G. Малюється той самий стікер, що на великій карті: 1 жовтий, 2 синій, 3 зелений, 4 червоний, 5 фіолетовий (за номером кольору позначки). Гострий кінець стікера стоїть точно на місці позначки, над ним підпис з її тексту | `pin1_yellow.png` ... `pin5_purple.png` |
 | Пінги | `player.State.pings` | білий |
-| Місце смерті | `player.State.deathMarker`, підпис `Death` | червоний |
+| Місце смерті | `player.State.deathMarker`, табличка з черепом, кінець ніжки на місці смерті | `death.png` |
 | Команда | `RelationshipManager` команди гравця, підпис це нік | зелений |
 | Події світу | `MapMarker.serverMapMarkers`: Cargo ship (синій), Chinook (червоно-оранжевий), Helicopter (червоний), Crate (жовтий), Vendor (салатовий) | за типом |
 
@@ -38,8 +38,8 @@
 | Що | Де лежить |
 |----|-----------|
 | Код | `MiniMapRound.cs`. Organizer копіює його в `carbon/plugins/`. |
-| Картинки (runtime) | `data/MiniMapRound/` (`mask.png`, `ring.png` 701x808, `open.png` 256x256, `player.png`). Organizer копіює їх у `carbon/data/MiniMapRound/`. `player.png` використовується лише якщо стрілка вимкнена, `mask.png` це маска кола й основа круглих міток. |
-| Джерельний арт | `art/MiniMapRound/`: повнорозмірні PNG для правок (`Іржава мінімапа з чотирма кнопками.png`, `Кругла кнопка мінікарти з компасом.png`). У git, на сервер не копіюється. Після зміни знову зменшити і покласти в `data/MiniMapRound/ring.png` та `open.png`. |
+| Картинки (runtime) | `data/MiniMapRound/` (`mask.png`, `ring.png` 701x808, `open.png` 256x256, `pin1_yellow.png` ... `pin5_purple.png` 72x92, `death.png` 68x110, `player.png`). Organizer копіює їх у `carbon/data/MiniMapRound/`. `player.png` використовується лише якщо стрілка вимкнена, `mask.png` це маска кола й основа круглих міток. |
+| Джерельний арт | `art/MiniMapRound/`: повнорозмірні PNG для правок (`pin1_yellow.png` ... `pin5_purple.png`, `death_marker.png`, `Іржава мінімапа з чотирма кнопками.png`, `Кругла кнопка мінікарти з компасом.png`). У git, на сервер не копіюється. Після зміни знову зменшити і покласти в `data/MiniMapRound/ring.png` та `open.png`. |
 | Конфіг | `carbon/configs/MiniMapRound.json`, створюється при першому завантаженні. |
 
 Геометрія `ring.png` (отвір для карти 550 px, чотири комірки) зашита константами на початку `MiniMapRound.cs`. Якщо міняти арт, їх треба перевимірювати.
@@ -66,6 +66,8 @@
 | Show team members | true | Учасники команди |
 | Show world events (cargo ship, helicopters, crates, vendor) | true | Події світу |
 | Marks refresh seconds | 0.5 | Як часто звіряти мітки, від 0,1 |
+| Map note icon height | 16 | Висота стікера позначки в пікселях, 8 до 48 |
+| Death marker icon height | 22 | Висота таблички смерті, 8 до 64 |
 | Open button size | 30 | Розмір круглої кнопки, яка відкриває сховану карту, 28 до 96. Стоїть у куті з відступом Margin мінус 8 |
 
 Після зміни ключів конфігу плагін треба перезавантажити (`c.reload MiniMapRound`).
