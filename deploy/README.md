@@ -4,9 +4,11 @@
 
 1. Develop and test on this PC (`plugins/`, `deploy/`).
 2. `git commit` + `git push` to `https://github.com/Makmillerme/rustkibitka.git`.
-3. On the VPS, one command: `bash /opt/rustkibitka-src/deploy/vps-update.sh`.
+3. On the VPS: `bash /opt/rustkibitka-src/deploy/vps-update.sh` (code + plugin data from git).
+4. Sync runtime configs/data from this PC (not in git): `powershell -File deploy\vps-sync-runtime.ps1 -Restart`.
 
 Do **not** SCP plugins onto the live server in the normal cycle. Direct SSH edits are emergency-only.
+`carbon/configs` and most of `carbon/data` stay on the machine that first generated them — without step 4 the VPS will keep old shop coords, CraftMenu settings, etc.
 
 ### One-time VPS git setup
 

@@ -1,6 +1,6 @@
 # VPS Rust deploy
 
-- Host: 173.242.62.135, live `/opt/rustkibitka`, clone `/opt/rustkibitka-src` (created 2026-12-02 via HTTPS clone of Makmillerme/rustkibitka).
-- Update: `bash /opt/rustkibitka-src/deploy/vps-update.sh` (pull + organizer; no auto game restart).
-- 2026-12-02: pushed main to 49394d0, ran vps-update, removed leftover Farm*.cs duplicates. rustkibitka.service was inactive (stopped since 2026-11-28); not restarted without ask.
-- Do not touch `/srv/mtruck` or Docker.
+- Live `/opt/rustkibitka`, clone `/opt/rustkibitka-src`.
+- Code: `git push` then `bash /opt/rustkibitka-src/deploy/vps-update.sh`.
+- Runtime parity: `deploy/vps-sync-runtime.ps1 [-Restart]` copies local `server/runtime/carbon/configs` (non-Farm*) + key data to VPS. Git does not include these.
+- 2026-12-02: synced configs; HazyavaShop now Outpost (701.62, 27.09, 462.48) yaw 272.6. Server restarted and active. Do not touch `/srv/mtruck`.
