@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.4.0")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.4.1")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -116,6 +116,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
         [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
         [JsonProperty("Open button size")] public int OpenSize = 30;
+        [JsonProperty("UI layer (Hud sits under menus and the inventory, Overlay covers them)")] public string Layer = "Hud";
         [JsonProperty("Map note icon height")] public int NoteIcon = 16;
         [JsonProperty("Death marker icon height")] public int DeathIcon = 22;
     }
@@ -141,6 +142,7 @@ public class MiniMapRound : RustPlugin
         if (_config.MarkRefresh < 0.1f) _config.MarkRefresh = 0.1f;
         if (_config.OpenSize < 28) _config.OpenSize = 28;
         if (_config.OpenSize > 96) _config.OpenSize = 96;
+        if (string.IsNullOrWhiteSpace(_config.Layer)) _config.Layer = "Hud";
         if (_config.NoteIcon < 8) _config.NoteIcon = 8;
         if (_config.NoteIcon > 48) _config.NoteIcon = 48;
         if (_config.DeathIcon < 8) _config.DeathIcon = 8;
@@ -643,7 +645,7 @@ public class MiniMapRound : RustPlugin
         {
             Image = { Color = "0 0 0 0" },
             RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = Left() + " " + Bottom(), OffsetMax = (Left() + size) + " " + top }
-        }, "Overlay", Root);
+        }, _config.Layer, Root);
         Disc(c);
         Sea(c);
         string min, max;
@@ -795,7 +797,7 @@ public class MiniMapRound : RustPlugin
         c.Add(new CuiElement
         {
             Name = RingName,
-            Parent = "Overlay",
+            Parent = _config.Layer,
             Components =
             {
                 new CuiRawImageComponent { Png = png, Color = "1 1 1 1" },
@@ -835,7 +837,7 @@ public class MiniMapRound : RustPlugin
         c.Add(new CuiElement
         {
             Name = name,
-            Parent = "Overlay",
+            Parent = _config.Layer,
             Components =
             {
                 new CuiButtonComponent { Color = "0 0 0 0", Command = command },
@@ -859,7 +861,7 @@ public class MiniMapRound : RustPlugin
             c.Add(new CuiElement
             {
                 Name = OpenName,
-                Parent = "Overlay",
+                Parent = _config.Layer,
                 Components =
                 {
                     new CuiRawImageComponent { Png = png, Color = "1 1 1 1" },
@@ -873,7 +875,7 @@ public class MiniMapRound : RustPlugin
             {
                 Image = { Color = "0.45 0.12 0.08 1" },
                 RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = min, OffsetMax = max }
-            }, "Overlay", OpenName);
+            }, _config.Layer, OpenName);
         }
         c.Add(new CuiElement
         {
@@ -901,7 +903,7 @@ public class MiniMapRound : RustPlugin
             c.Add(new CuiElement { Name = DimName, Update = true, Components = { look } });
             return;
         }
-        c.Add(new CuiElement { Name = DimName, Parent = "Overlay", Components = { look, Slot(2) } });
+        c.Add(new CuiElement { Name = DimName, Parent = _config.Layer, Components = { look, Slot(2) } });
     }
 
     private void Place(CuiElementContainer c, float nx, float ny, float zoom, BasePlayer player)
@@ -984,7 +986,7 @@ public class MiniMapRound : RustPlugin
         c.Add(new CuiElement
         {
             Name = GridName,
-            Parent = "Overlay",
+            Parent = _config.Layer,
             Components =
             {
                 GridText(where),
