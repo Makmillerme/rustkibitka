@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.3.2")]
+    [Info("CraftMenu", "rustkibitka", "0.3.3")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -110,6 +110,11 @@ namespace Oxide.Plugins
             public bool UseUkrainianNames = true;
             public bool BlockVanillaUserCraft = true;
             public float MaxQueueSeconds = 600f;
+            // Q opens the vanilla craft UI only on the client. The server cannot hide that UI, so we rebind the key to craftmenu.toggle.
+            public bool BindCraftKey = true;
+            public string CraftKey = "q";
+            // Restored when the player leaves or the plugin unloads. Empty clears the bind (player can reset keys in options).
+            public string VanillaCraftKeyBind = "";
         }
 
         private class StoredData
@@ -217,6 +222,9 @@ namespace Oxide.Plugins
             if (_config.MaxCraftAmount < 1) _config.MaxCraftAmount = 99;
             if (_config.SearchResultLimit < 10) _config.SearchResultLimit = 150;
             if (string.IsNullOrEmpty(_config.ChatCommand)) _config.ChatCommand = "craft";
+            if (string.IsNullOrWhiteSpace(_config.CraftKey)) _config.CraftKey = "q";
+            _config.CraftKey = _config.CraftKey.Trim().ToLowerInvariant();
+            if (_config.VanillaCraftKeyBind == null) _config.VanillaCraftKeyBind = string.Empty;
             SaveConfig();
         }
 
@@ -226,6 +234,8 @@ namespace Oxide.Plugins
         {
             permission.RegisterPermission(PermUse, this);
             permission.RegisterPermission(PermBypass, this);
+            if (!permission.GroupHasPermission("default", PermUse))
+                permission.GrantGroupPermission("default", PermUse, this);
             _data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(Name) ?? new StoredData();
             if (_data.Favorites == null) _data.Favorites = new Dictionary<string, List<int>>();
             LoadUkrainianNames();
@@ -244,12 +254,26 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.cancel", this, nameof(CmdCancel));
             cmd.AddConsoleCommand("craftmenu.skin", this, nameof(CmdSkin));
             cmd.AddConsoleCommand("craftmenu.tab", this, nameof(CmdTab));
+            cmd.AddConsoleCommand("craftmenu.toggle", this, nameof(CmdToggle));
+            cmd.AddConsoleCommand("craftmenu.open", this, nameof(CmdOpenConsole));
         }
 
         private void OnServerInitialized()
         {
             RebuildCatalog();
             timer.Once(1f, RefreshCustomRecipes);
+            if (_config.BindCraftKey)
+            {
+                foreach (BasePlayer player in BasePlayer.activePlayerList)
+                    ApplyCraftBind(player);
+            }
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player == null) return;
+            // Bind after the client finishes loading, otherwise the client ignores it.
+            timer.Once(3f, () => ApplyCraftBind(player));
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -268,7 +292,10 @@ namespace Oxide.Plugins
             _benchTimers.Clear();
 
             foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                RestoreCraftBind(player);
                 CuiHelper.DestroyUi(player, UiRoot);
+            }
             _open.Clear();
 
             SaveData();
@@ -283,7 +310,29 @@ namespace Oxide.Plugins
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
+            RestoreCraftBind(player);
             CloseUi(player);
+        }
+
+        /// <summary>Replaces the client Q (craft) key with craftmenu.toggle so the vanilla craft panel never opens.</summary>
+        private void ApplyCraftBind(BasePlayer player)
+        {
+            if (!_config.Enabled || !_config.BindCraftKey || player == null || !player.IsConnected) return;
+            if (!CanUseMenu(player)) return;
+            player.SendConsoleCommand("bind", _config.CraftKey, "craftmenu.toggle");
+        }
+
+        private void RestoreCraftBind(BasePlayer player)
+        {
+            if (!_config.BindCraftKey || player == null || !player.IsConnected) return;
+            string restore = _config.VanillaCraftKeyBind ?? string.Empty;
+            player.SendConsoleCommand("bind", _config.CraftKey, restore);
+        }
+
+        private bool CanUseMenu(BasePlayer player)
+        {
+            if (player == null) return false;
+            return permission.UserHasPermission(player.UserIDString, PermUse) || player.IsAdmin;
         }
 
         private void SaveData() => Interface.Oxide.DataFileSystem.WriteObject(Name, _data);
@@ -707,7 +756,7 @@ namespace Oxide.Plugins
         private void CmdCraft(BasePlayer player, string command, string[] args)
         {
             if (!_config.Enabled || player == null) return;
-            if (!permission.UserHasPermission(player.UserIDString, PermUse) && !player.IsAdmin)
+            if (!CanUseMenu(player))
             {
                 player.ChatMessage("Немає доступу до /" + _config.ChatCommand);
                 return;
@@ -717,6 +766,22 @@ namespace Oxide.Plugins
             if (args != null && args.Length > 0 && args[0].Equals("search", StringComparison.OrdinalIgnoreCase))
                 st.Search = args.Length > 1 ? string.Join(" ", args.Skip(1).ToArray()) : string.Empty;
 
+            OpenUi(player);
+            ApplyCraftBind(player);
+        }
+
+        private void CmdToggle(ConsoleSystem.Arg arg)
+        {
+            BasePlayer player = arg.Player();
+            if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
+            if (IsOpen(player)) CloseUi(player);
+            else OpenUi(player);
+        }
+
+        private void CmdOpenConsole(ConsoleSystem.Arg arg)
+        {
+            BasePlayer player = arg.Player();
+            if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
             OpenUi(player);
         }
 
@@ -1045,7 +1110,8 @@ namespace Oxide.Plugins
         /// scaled by the workbench level above the required one (x0.5 for +1, x0.25 for +2) via ItemCrafter.GetScaledDuration.
         /// The raw 'bp.time' field is NOT what the game uses.
         /// </summary>
-        /// <summary>AdmCreative free craft while admin session /at is on (panel toggle «Безкоштовний крафт»).</summary>
+        /// <summary>Free craft is ADMIN-ONLY. CraftMenu itself is for everyone; costs/workbench stay for normal players.
+        /// Only when AdmCreative says yes (AdmTool /at ON + panel «Безкоштовний крафт») do we skip ingredients and workbench.</summary>
         private bool FreeCraftOn(BasePlayer player)
         {
             if (player == null || AdmCreative == null || !AdmCreative.IsLoaded)
@@ -1301,7 +1367,8 @@ namespace Oxide.Plugins
             if (!_redirectCooldown.Add(id)) return;
             timer.Once(1.5f, () => _redirectCooldown.Remove(id));
             OpenUi(player);
-            player.ChatMessage("[Craft] Ванільне меню вимкнено — відкрито /" + _config.ChatCommand);
+            if (_config.BindCraftKey)
+                ApplyCraftBind(player);
         }
 
         #endregion

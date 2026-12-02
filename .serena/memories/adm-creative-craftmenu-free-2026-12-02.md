@@ -1,5 +1,10 @@
 # Free craft / creative / CraftMenu (updated 2026-12-02 evening)
 
+## CraftMenu 0.3.3 (Q bind)
+- Free craft stays ADMIN-ONLY via AdmCreative.IsFreeCraft (/at + panel). Regular players still pay and need workbenches.
+- Vanilla craft UI is client-side; server cannot close it. Solution: `BindCraftKey=true` rebinds client key `q` to `craftmenu.toggle` on connect/init; restore on disconnect/unload (`VanillaCraftKeyBind`, empty clears). Facepunch sometimes ignores server binds — if Q still opens vanilla, player must run `bind q craftmenu.toggle` once in F1.
+- `craftmenu.use` granted to group default. BlockVanillaUserCraft still blocks server-side craft attempts.
+
 ## User request
 1) Real CreativeMode ON (no material pack), unlock all BPs, free craft without workbench, free build.
 2) Block vanilla craft menu; use CraftMenu instead.
