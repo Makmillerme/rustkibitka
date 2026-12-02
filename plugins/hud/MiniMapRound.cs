@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using Facepunch;
 using Newtonsoft.Json;
 using Oxide.Core;
@@ -15,7 +16,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.4.2")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.5.0")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -116,7 +117,8 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
         [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
         [JsonProperty("Open button size")] public int OpenSize = 30;
-        [JsonProperty("UI layer (Hud under the inventory, Hud.Menu over the inventory but under plugin menus, Overlay over everything)")] public string Layer = "Hud.Menu";
+        [JsonProperty("UI layer in the normal view (Under sits below every Rust screen and menu)")] public string Layer = "Under";
+        [JsonProperty("Second copy for the inventory screen, layer name (empty turns it off)")] public string InventoryLayer = "Inventory";
         [JsonProperty("Map note icon height")] public int NoteIcon = 16;
         [JsonProperty("Death marker icon height")] public int DeathIcon = 22;
     }
@@ -142,7 +144,8 @@ public class MiniMapRound : RustPlugin
         if (_config.MarkRefresh < 0.1f) _config.MarkRefresh = 0.1f;
         if (_config.OpenSize < 28) _config.OpenSize = 28;
         if (_config.OpenSize > 96) _config.OpenSize = 96;
-        if (string.IsNullOrWhiteSpace(_config.Layer)) _config.Layer = "Hud.Menu";
+        if (string.IsNullOrWhiteSpace(_config.Layer)) _config.Layer = "Under";
+        if (_config.InventoryLayer == null || _config.InventoryLayer == _config.Layer) _config.InventoryLayer = "";
         if (_config.NoteIcon < 8) _config.NoteIcon = 8;
         if (_config.NoteIcon > 48) _config.NoteIcon = 48;
         if (_config.DeathIcon < 8) _config.DeathIcon = 8;
@@ -277,7 +280,7 @@ public class MiniMapRound : RustPlugin
         Dim(c, id, true);
         Seed(player, nx, ny, zoom);
         SyncSpots(c, player);
-        CuiHelper.AddUi(player, c);
+        Send(player, c);
     }
 
     private int ZoomOf(ulong id)
@@ -335,7 +338,7 @@ public class MiniMapRound : RustPlugin
         foreach (var player in BasePlayer.activePlayerList)
         {
             Wipe(player);
-            CuiHelper.DestroyUi(player, OpenName);
+            Kill(player, OpenName);
         }
     }
     #endregion
@@ -589,7 +592,7 @@ public class MiniMapRound : RustPlugin
             Opener(player);
             return;
         }
-        CuiHelper.DestroyUi(player, OpenName);
+        Kill(player, OpenName);
         Wipe(player);
         var c = new CuiElementContainer();
         var nx = NormX(player);
@@ -597,7 +600,7 @@ public class MiniMapRound : RustPlugin
         var zoom = ZoomAt(player.userID);
         Frame(c, player, nx, ny, zoom);
         Place(c, nx, ny, zoom, player);
-        CuiHelper.AddUi(player, c);
+        Send(player, c);
         _shown.Add(player.userID);
         Seed(player, nx, ny, zoom);
     }
@@ -735,10 +738,10 @@ public class MiniMapRound : RustPlugin
         if (!want)
         {
             _spotsOn.Remove(id);
-            CuiHelper.DestroyUi(player, SpotsLayer);
+            Kill(player, SpotsLayer);
             return;
         }
-        CuiHelper.DestroyUi(player, MarksLayer);
+        Kill(player, MarksLayer);
         AddSpots(c);
         _spotsOn.Add(id);
         c.Add(Layer(MarksLayer, Map));
@@ -849,7 +852,7 @@ public class MiniMapRound : RustPlugin
     /// <summary>The round button in the top right corner that brings the map back. Drawn only while the map is hidden.</summary>
     private void Opener(BasePlayer player)
     {
-        CuiHelper.DestroyUi(player, OpenName);
+        Kill(player, OpenName);
         var size = _config.OpenSize;
         var edge = Mathf.Max(6, _config.Margin - 8);
         var min = F(-edge - size) + " " + F(-edge - size);
@@ -886,7 +889,7 @@ public class MiniMapRound : RustPlugin
                 new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
             }
         });
-        CuiHelper.AddUi(player, c);
+        Send(player, c);
     }
 
     /// <summary>A dark disc over the M well while the monument names are off. It is always there and only its colour changes, so a toggle does not blink.</summary>
@@ -1094,7 +1097,7 @@ public class MiniMapRound : RustPlugin
             GridAt(c, player, true);
             _grid[player.userID] = grid;
         }
-        CuiHelper.AddUi(player, c);
+        Send(player, c);
     }
 
     private static bool SameValue(Dictionary<ulong, string> keys, ulong id, string value)
@@ -1148,6 +1151,36 @@ public class MiniMapRound : RustPlugin
         return true;
     }
 
+    private const string TwinTag = "_inv";
+
+    private bool HasTwin() => !string.IsNullOrEmpty(_config.InventoryLayer);
+
+    /// <summary>Sends the batch to the player. With a second layer set, the same UI goes out once more with every element name and every
+    /// custom parent carrying a tag, and the layer replaced by the inventory layer. The inventory screen draws over the normal layer,
+    /// so this copy is what keeps the map visible there while it stays under every other screen.</summary>
+    private void Send(BasePlayer player, CuiElementContainer c)
+    {
+        if (c.Count == 0) return;
+        var json = c.ToJson();
+        CuiHelper.AddUi(player, json);
+        if (HasTwin()) CuiHelper.AddUi(player, Twin(json));
+    }
+
+    private string Twin(string json)
+    {
+        var layer = _config.Layer;
+        var second = _config.InventoryLayer;
+        json = Regex.Replace(json, "\"parent\"\\s*:\\s*\"([^\"]*)\"",
+            m => "\"parent\":\"" + (m.Groups[1].Value == layer ? second : m.Groups[1].Value + TwinTag) + "\"");
+        return Regex.Replace(json, "\"name\"\\s*:\\s*\"([^\"]*)\"", m => "\"name\":\"" + m.Groups[1].Value + TwinTag + "\"");
+    }
+
+    private void Kill(BasePlayer player, string name)
+    {
+        CuiHelper.DestroyUi(player, name);
+        if (HasTwin()) CuiHelper.DestroyUi(player, name + TwinTag);
+    }
+
     private void Wipe(BasePlayer player)
     {
         if (player == null) return;
@@ -1155,14 +1188,14 @@ public class MiniMapRound : RustPlugin
         Forget(player.userID);
         if (!drawn || !player.IsConnected) return;
         // These sit directly on the Overlay layer; everything else hangs off Root and goes with it.
-        CuiHelper.DestroyUi(player, Root);
-        CuiHelper.DestroyUi(player, RingName);
-        CuiHelper.DestroyUi(player, GridName);
-        CuiHelper.DestroyUi(player, BtnIn);
-        CuiHelper.DestroyUi(player, BtnOut);
-        CuiHelper.DestroyUi(player, BtnNames);
-        CuiHelper.DestroyUi(player, BtnClose);
-        CuiHelper.DestroyUi(player, DimName);
+        Kill(player, Root);
+        Kill(player, RingName);
+        Kill(player, GridName);
+        Kill(player, BtnIn);
+        Kill(player, BtnOut);
+        Kill(player, BtnNames);
+        Kill(player, BtnClose);
+        Kill(player, DimName);
     }
     #endregion
 
@@ -1321,7 +1354,7 @@ public class MiniMapRound : RustPlugin
     {
         var c = new CuiElementContainer();
         DiffMarks(c, player, world);
-        if (c.Count > 0) CuiHelper.AddUi(player, c);
+        if (c.Count > 0) Send(player, c);
     }
 
     /// <summary>Compares the marks the player should see with the ones already drawn. A mark that moved only gets a new position,
@@ -1352,7 +1385,7 @@ public class MiniMapRound : RustPlugin
         {
             foreach (var key in gone)
             {
-                CuiHelper.DestroyUi(player, MarkPrefix + key);
+                Kill(player, MarkPrefix + key);
                 have.Remove(key);
             }
         }
@@ -1379,7 +1412,7 @@ public class MiniMapRound : RustPlugin
                     have[spec.Key] = at + "@" + style;
                     continue;
                 }
-                CuiHelper.DestroyUi(player, MarkPrefix + spec.Key);
+                Kill(player, MarkPrefix + spec.Key);
             }
             AddMark(c, spec, at);
             have[spec.Key] = at + "@" + style;

@@ -1,6 +1,8 @@
-# MiniMapRound UI layer (2026-12-02)
+# MiniMapRound UI layers (2026-12-02)
 
-- 1.4.1: all parents moved from `Overlay` to `_config.Layer` (default Hud) because Overlay covered vanilla menus.
-- 1.4.2: user wants the map ABOVE the vanilla inventory but UNDER other (plugin) menus. Default layer is now `Hud.Menu` (Vanish.cs already uses it). Plugin menus AdmPanel and CraftMenu use `Overlay`, which is above Hud.Menu. Order assumed: Overall > Overlay > Hud.Menu > Hud > Under.
-- Config key `UI layer (Hud under the inventory, Hud.Menu over the inventory but under plugin menus, Overlay over everything)`; empty -> Hud.Menu. If the inventory still hides the map, the inventory is above Hud.Menu on this build: no CUI layer between it and Overlay would help then; use Overlay and accept covering plugin menus, or hide the map while a plugin menu is open.
-- Visual check by the user pending. VPS untouched.
+- History: 1.4.1 Hud (under the inventory), 1.4.2 Hud.Menu (user: now over EVERY menu, not only over TAB).
+- Docs (docs.oxidemod.com basic-cui): Overall > Overlay > Hud.Menu > Hud > Under. Hud.Menu is where Rust puts the inventory-like menus; it is above the open map/inventory screens. Layers `Inventory`, `Crafting`, `Contacts`, `Clans`, `TechTree`, `Map` exist but show only while that screen is open. `Under` is behind all Rust UI, visible but blurred under the view background in screens, not shown in the Map view.
+- 1.5.0 design: normal view on `Under` (config `UI layer in the normal view`, default Under) plus a TWIN copy on layer `Inventory` (config `Second copy for the inventory screen`, default Inventory, empty = off). So the map is over the TAB inventory and under the G map, crafting, contacts, plugin menus (Overlay).
+- Mechanism: `Send(player, container)` serialises with `c.ToJson()`, sends it, then sends `Twin(json)`: regex replaces every `"name"` with name + `_inv`, every `"parent"` with parent + `_inv`, except parent == normal layer, which becomes the inventory layer. `Kill(player, name)` destroys both name and name+`_inv`. All former `CuiHelper.AddUi(player, c)` / `DestroyUi` in the plugin go through them, so Update elements (map move, dot, grid, marks, dim) work on both copies. Doubles the UI traffic.
+- Risks to verify in game: buttons on the Under layer in the normal view may not be clickable (the Inventory copy is the clickable one while TAB is open); if the Inventory layer is not accepted, set it empty and use `Hud`/`Hud.Menu` in `UI layer`.
+- Compile OK as 1.5.0, no runtime exceptions after reload. Visual check by the user pending. VPS untouched.

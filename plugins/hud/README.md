@@ -2,7 +2,7 @@
 
 Плагіни інтерфейсу поверх гри.
 
-## MiniMapRound 1.4.2 (на базі MixMods 1.0.8)
+## MiniMapRound 1.5.0 (на базі MixMods 1.0.8)
 
 Кругла мінікарта у правому верхньому куті. Оригінал: MixMods ([directory.mixapps.store/listing/minimap-round](https://directory.mixapps.store/listing/minimap-round)), SHA-256 архіву `5017f4f0f1b9c203e2ddf6eb8446e6668ee6001f95f1a3f6f0793009747a8f10`. Ліцензія: [`LICENCE.txt`](LICENCE.txt). Можна запускати і змінювати на своїх серверах, не можна продавати чи викладати на інші майданчики, у файлі лишається згадка MixMods.
 
@@ -68,7 +68,8 @@
 | Marks refresh seconds | 0.5 | Як часто звіряти мітки, від 0,1 |
 | Map note icon height | 16 | Висота стікера позначки в пікселях, 8 до 48 |
 | Death marker icon height | 22 | Висота таблички смерті, 8 до 64 |
-| UI layer | Hud.Menu | Шар інтерфейсу. `Hud.Menu` малюється поверх інвентаря, але під меню плагінів (`Overlay`: AdmPanel, CraftMenu). `Hud` малюється під інвентарем. `Overlay` малюється поверх усього |
+| UI layer in the normal view | Under | Шар звичайного виду. `Under` стоїть під усіма екранами гри (карта G, крафт, контакти тощо) і під плагінними меню. Інші варіанти: `Hud`, `Hud.Menu`, `Overlay`, `Overall` |
+| Second copy for the inventory screen | Inventory | Якщо задано, карта відправляється ще раз на шар цього екрана і видна поверх інвентаря (TAB). Порожнє значення вимикає копію, тоді мінікарта в інвентарі під ним |
 | Open button size | 30 | Розмір круглої кнопки, яка відкриває сховану карту, 28 до 96. Стоїть у куті з відступом Margin мінус 8 |
 
 Після зміни ключів конфігу плагін треба перезавантажити (`c.reload MiniMapRound`).
