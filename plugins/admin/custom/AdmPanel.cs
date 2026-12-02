@@ -2863,8 +2863,8 @@ namespace Oxide.Plugins
             InvGrid(ui, det, inv.containerWear, st.InvSel, 14f, 376f, 6, 8);
             bool dropConfirm = st.Confirm == "dropall:" + st.Selected && Time.realtimeSinceStartup <= st.ConfirmUntil;
             string dropAll = master
-                ? Button(ui, det, null, dropConfirm ? ColDangerHot : ColDanger, "admpanel.dropall", Abs(120f, 426f, 194f, 46f))
-                : Panel(ui, det, null, ColRowOff, Abs(120f, 426f, 194f, 46f));
+                ? Button(ui, det, null, dropConfirm ? ColDangerHot : ColDanger, "admpanel.dropall", Abs(114f, 426f, 196f, 46f))
+                : Panel(ui, det, null, ColRowOff, Abs(114f, 426f, 196f, 46f));
             Label(ui, dropAll, dropConfirm ? "Підтвердити?" : "Викинути все", 12, FontBold, TextAnchor.MiddleCenter, master ? ColText : "0.40 0.40 0.40 1", Full());
 
             // back / refresh: one row above the give panel
