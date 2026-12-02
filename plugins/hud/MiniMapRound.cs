@@ -16,7 +16,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.5.0")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.6.0")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -111,6 +111,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Max map image size KB")] public int MaxKb = 1200;
         [JsonProperty("Default zoom step (0 whole map, 4 closest)")] public int DefaultZoom = 2;
         [JsonProperty("Show heading arrow")] public bool HeadingArrow = true;
+        [JsonProperty("Player marker size")] public int MarkerSize = 20;
         [JsonProperty("Show monument names")] public bool ShowNames = true;
         [JsonProperty("Show map notes (pins and death marker)")] public bool ShowNotes = true;
         [JsonProperty("Show team members")] public bool ShowTeam = true;
@@ -146,6 +147,8 @@ public class MiniMapRound : RustPlugin
         if (_config.OpenSize > 96) _config.OpenSize = 96;
         if (string.IsNullOrWhiteSpace(_config.Layer)) _config.Layer = "Under";
         if (_config.InventoryLayer == null || _config.InventoryLayer == _config.Layer) _config.InventoryLayer = "";
+        if (_config.MarkerSize < 10) _config.MarkerSize = 10;
+        if (_config.MarkerSize > 48) _config.MarkerSize = 48;
         if (_config.NoteIcon < 8) _config.NoteIcon = 8;
         if (_config.NoteIcon > 48) _config.NoteIcon = 48;
         if (_config.DeathIcon < 8) _config.DeathIcon = 8;
@@ -510,12 +513,27 @@ public class MiniMapRound : RustPlugin
         if (!_config.HeadingArrow) return;
         for (var i = 0; i < _arrows.Length; i++)
         {
-            var png = ArrowPng(i * 22.5f);
+            var png = MarkerFile(i) ?? ArrowPng(i * 22.5f);
             var crc = FileStorage.server.Store(png, FileStorage.Type.png, CommunityEntity.ServerInstance.net.ID);
             if (crc == 0) return;
             _arrows[i] = crc.ToString();
         }
         _arrowsReady = true;
+    }
+
+    /// <summary>The player marker art: marker_00.png (facing north) to marker_15.png, one per 22.5 degrees clockwise. Null when a file is missing.</summary>
+    private static byte[] MarkerFile(int index)
+    {
+        try
+        {
+            var path = Path.Combine(Interface.Oxide.DataDirectory, "MiniMapRound", "marker_" + index.ToString("00") + ".png");
+            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            return null;
+        }
     }
 
     private static bool InArrow(float u, float v)
@@ -924,8 +942,8 @@ public class MiniMapRound : RustPlugin
             // Same element, new position (and new arrow when the heading sector changed): no flicker, nothing re-sent but the numbers.
             var moved = new CuiElement { Name = Dot, Update = true };
             if (_arrowsReady) moved.Components.Add(new CuiRawImageComponent { Png = _arrows[Sector(player)], Color = "1 1 1 1" });
-            var half = _arrowsReady ? 11 : (_art.ContainsKey("mark") ? 8 : 5);
-            moved.Components.Add(new CuiRectTransformComponent { AnchorMin = spot, AnchorMax = spot, OffsetMin = (-half) + " " + (-half), OffsetMax = half + " " + half });
+            var half = _arrowsReady ? _config.MarkerSize / 2f : (_art.ContainsKey("mark") ? 8 : 5);
+            moved.Components.Add(new CuiRectTransformComponent { AnchorMin = spot, AnchorMax = spot, OffsetMin = F(-half) + " " + F(-half), OffsetMax = F(half) + " " + F(half) });
             c.Add(moved);
             return;
         }
@@ -938,7 +956,7 @@ public class MiniMapRound : RustPlugin
                 Components =
                 {
                     new CuiRawImageComponent { Png = _arrows[Sector(player)], Color = "1 1 1 1" },
-                    new CuiRectTransformComponent { AnchorMin = spot, AnchorMax = spot, OffsetMin = "-11 -11", OffsetMax = "11 11" }
+                    new CuiRectTransformComponent { AnchorMin = spot, AnchorMax = spot, OffsetMin = F(-_config.MarkerSize / 2f) + " " + F(-_config.MarkerSize / 2f), OffsetMax = F(_config.MarkerSize / 2f) + " " + F(_config.MarkerSize / 2f) }
                 }
             });
             return;
