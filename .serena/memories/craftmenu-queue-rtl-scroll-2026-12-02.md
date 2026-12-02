@@ -1,0 +1,5 @@
+# 2026-12-02 CraftMenu queue
+- Queue is right-to-left: index 0 (being crafted) is the right-most tile (QueueTileX). When more tiles than fit (8) the panel becomes a horizontal CuiScrollViewComponent whose content is anchored to the RIGHT edge (AnchorMin '1 0', AnchorMax '1 1', OffsetMin -contentW) so the first item is visible and the rest scrolls in from the left (mouse wheel).
+- Front tile is a separately named element (<queue>.f<gen>); TickQueue only redraws it (UpdateQueueFront) while QueueStructure (itemids+amounts) is unchanged -> scroll position survives the per-second timer. Cancel/advance/finish redraw the whole queue (scroll jumps back to the front).
+- LIMITATIONS of CUI: buttons react to LMB only (no right click) and there is no hover state. So: LMB on tile = cancel (as in vanilla) with a small orange close.png marker top-right (always visible, not hover-only); right-click 'advance one step' is a small corner button (bottom-left, glyph ›, command craftmenu.qfwd <index>, CmdQueueForward swaps q[idx-1]/q[idx]; only for index>0).
+- Not verified visually in game.

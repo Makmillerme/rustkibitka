@@ -123,6 +123,10 @@ namespace Oxide.Plugins
             public ulong SkinId;
             public string Search = string.Empty;
             public string QueueSig = string.Empty;
+            public string QueueStruct = string.Empty; // queue layout without timers: only the front tile is redrawn while it is unchanged
+            public bool QueueScroll;
+            public string QueueFront;
+            public int FrontGen;
             public string GridSig = string.Empty;
             public string LastClickKey;
             public float LastClickAt;
@@ -236,6 +240,7 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.search", this, nameof(CmdSearch));
             cmd.AddConsoleCommand("craftmenu.searchclear", this, nameof(CmdSearchClear));
             cmd.AddConsoleCommand("craftmenu.cancel", this, nameof(CmdCancel));
+            cmd.AddConsoleCommand("craftmenu.qfwd", this, nameof(CmdQueueForward));
             cmd.AddConsoleCommand("craftmenu.skin", this, nameof(CmdSkin));
             cmd.AddConsoleCommand("craftmenu.tab", this, nameof(CmdTab));
         }
@@ -903,6 +908,22 @@ namespace Oxide.Plugins
             RefreshGridIfNeeded(player, st);
         }
 
+        /// <summary>CUI buttons only react to the left mouse button, so «правий клік = на крок вперед» is a small button in the tile corner.</summary>
+        private void CmdQueueForward(ConsoleSystem.Arg arg)
+        {
+            BasePlayer player = arg.Player();
+            if (!IsOpen(player)) return;
+            int idx = arg.GetInt(0, 0);
+            List<CraftJob> q = GetQueue(player);
+            if (idx > 0 && idx < q.Count)
+            {
+                CraftJob tmp = q[idx - 1];
+                q[idx - 1] = q[idx];
+                q[idx] = tmp;
+            }
+            DrawQueue(player, GetState(player));
+        }
+
         private void CmdCancel(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
@@ -1150,7 +1171,12 @@ namespace Oxide.Plugins
                     UiState st = GetState(player);
                     string sig = QueueSignature(q);
                     if (sig != st.QueueSig)
-                        DrawQueue(player, st);
+                    {
+                        if (!string.IsNullOrEmpty(st.QueueName) && QueueStructure(q) == st.QueueStruct)
+                            UpdateQueueFront(player, st); // keeps the scroll position of a long queue
+                        else
+                            DrawQueue(player, st);
+                    }
                 }
                 return;
             }
@@ -1169,6 +1195,14 @@ namespace Oxide.Plugins
 
             if (q.Count == 0)
                 StopTicker(player.userID);
+        }
+
+        private static string QueueStructure(List<CraftJob> q)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < q.Count; i++)
+                sb.Append(q[i].ItemId).Append(':').Append(q[i].ProduceAmount).Append(';');
+            return sb.ToString();
         }
 
         private static string QueueSignature(List<CraftJob> q)
@@ -1754,6 +1788,36 @@ namespace Oxide.Plugins
             CommitPanel(player, ui, ref st.SearchName, name);
         }
 
+        private const float QTile = 60f;
+        private const float QGap = 6f;
+
+        /// <summary>One queue tile: left click cancels (orange cross marker), the small corner button moves it one step forward.</summary>
+        private static void AddQueueTile(CuiElementContainer ui, string parent, CraftJob job, int index, float x, string name)
+        {
+            string t = Button(ui, parent, name, ColCell, "craftmenu.cancel " + index, TL(x, 7f, QTile, QTile));
+            Icon(ui, t, job.ItemId, job.SkinId, Inset(7f));
+            Label(ui, t, Seconds(Mathf.Max(0f, job.Remaining)) + "с", 11, FontBold, TextAnchor.UpperLeft, ColText, Inset(3f));
+            Label(ui, t, "x" + job.ProduceAmount, 11, FontBold, TextAnchor.LowerRight, ColText, Inset(3f));
+            Sprite(ui, t, "assets/icons/close.png", "0.93 0.45 0.10 0.95", Corner(3f, 3f, 13f, true, true));
+            if (index == 0 && job.Total > 0.01f)
+            {
+                float done = Mathf.Clamp01(1f - job.Remaining / job.Total);
+                Panel(ui, t, null, ColBlueEdge, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = F(done) + " 0", OffsetMin = "0 0", OffsetMax = "0 3" });
+            }
+            if (index > 0)
+            {
+                string fw = Button(ui, t, null, "0.10 0.10 0.10 0.85", "craftmenu.qfwd " + index, Corner(2f, 5f, 18f, false, false));
+                Label(ui, fw, "\u203a", 16, FontBold, TextAnchor.MiddleCenter, ColText, Inset(0f));
+            }
+        }
+
+        private static float QueueTileX(int count, bool scroll)
+        {
+            // index 0 (the item being crafted) is the right-most tile
+            float contentW = count * (QTile + QGap) + QGap;
+            return (scroll ? contentW : LeftW) - QGap - QTile;
+        }
+
         private void DrawQueue(BasePlayer player, UiState st)
         {
             string name = NextPanel(st, UiQueue);
@@ -1762,27 +1826,81 @@ namespace Oxide.Plugins
             Label(ui, name, "ЧЕРГА ВИГОТОВЛЕННЯ", 30, FontBold, TextAnchor.MiddleCenter, ColFaint, Inset(0f));
 
             List<CraftJob> q = GetQueue(player);
-            const float tile = 60f;
-            const float gap = 6f;
-            int maxTiles = Mathf.FloorToInt((LeftW - gap) / (tile + gap));
-            for (int i = 0; i < q.Count && i < maxTiles; i++)
+            float pitch = QTile + QGap;
+            int fit = Mathf.FloorToInt((LeftW - QGap) / pitch);
+            bool scroll = q.Count > fit;
+            string parent = name;
+            if (scroll)
             {
-                CraftJob job = q[i];
-                string t = Button(ui, name, null, ColCell, "craftmenu.cancel " + i, TL(gap + i * (tile + gap), 7f, tile, tile));
-                Icon(ui, t, job.ItemId, job.SkinId, Inset(7f));
-                Label(ui, t, Seconds(Mathf.Max(0f, job.Remaining)) + "с", 11, FontBold, TextAnchor.UpperLeft, ColText, Inset(3f));
-                Label(ui, t, "x" + job.ProduceAmount, 11, FontBold, TextAnchor.LowerRight, ColText, Inset(3f));
-                if (i == 0 && job.Total > 0.01f)
+                float contentW = q.Count * pitch + QGap;
+                parent = name + ".Scroll";
+                ui.Add(new CuiElement
                 {
-                    float done = Mathf.Clamp01(1f - job.Remaining / job.Total);
-                    Panel(ui, t, null, ColBlueEdge, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = F(done) + " 0", OffsetMin = "0 0", OffsetMax = "0 3" });
-                }
+                    Parent = name,
+                    Name = parent,
+                    Components =
+                    {
+                        new CuiScrollViewComponent
+                        {
+                            Vertical = false,
+                            Horizontal = true,
+                            MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
+                            Inertia = true,
+                            DecelerationRate = 0.15f,
+                            ScrollSensitivity = 30f,
+                            // content is anchored to the RIGHT edge, so the first item is visible and the rest is scrolled in from the left
+                            ContentTransform = new CuiRectTransform
+                            {
+                                AnchorMin = "1 0",
+                                AnchorMax = "1 1",
+                                OffsetMin = F(-contentW) + " 0",
+                                OffsetMax = "0 0"
+                            },
+                            HorizontalScrollbar = Scrollbar()
+                        },
+                        Inset(0f)
+                    }
+                });
             }
-            if (q.Count > maxTiles)
-                Label(ui, name, "+" + (q.Count - maxTiles), 14, FontBold, TextAnchor.MiddleRight, ColDim, TL(LeftW - 40f, 0f, 34f, QueueH));
 
+            for (int i = 0; i < q.Count; i++)
+            {
+                float x = QueueTileX(q.Count, scroll) - i * pitch;
+                string tileName = null;
+                if (i == 0)
+                {
+                    tileName = name + ".f" + (++st.FrontGen);
+                    st.QueueFront = tileName;
+                }
+                AddQueueTile(ui, parent, q[i], i, x, tileName);
+            }
+
+            st.QueueScroll = scroll;
             st.QueueSig = QueueSignature(q);
+            st.QueueStruct = QueueStructure(q);
             CommitPanel(player, ui, ref st.QueueName, name);
+        }
+
+        /// <summary>Only the timer / progress of the front tile changed: redraw just that tile (the scroll position stays).</summary>
+        private void UpdateQueueFront(BasePlayer player, UiState st)
+        {
+            List<CraftJob> q = GetQueue(player);
+            if (q.Count == 0 || string.IsNullOrEmpty(st.QueueName))
+            {
+                DrawQueue(player, st);
+                return;
+            }
+
+            string old = st.QueueFront;
+            string fresh = st.QueueName + ".f" + (++st.FrontGen);
+            string parent = st.QueueScroll ? st.QueueName + ".Scroll" : st.QueueName;
+            var ui = new CuiElementContainer();
+            AddQueueTile(ui, parent, q[0], 0, QueueTileX(q.Count, st.QueueScroll), fresh);
+            st.QueueFront = fresh;
+            st.QueueSig = QueueSignature(q);
+            CuiHelper.AddUi(player, ui);
+            if (!string.IsNullOrEmpty(old))
+                CuiHelper.DestroyUi(player, old);
         }
 
         private void CmdCustom(ConsoleSystem.Arg arg)
