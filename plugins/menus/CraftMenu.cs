@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.3.5")]
+    [Info("CraftMenu", "rustkibitka", "0.3.6")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -110,11 +110,12 @@ namespace Oxide.Plugins
             public bool UseUkrainianNames = true;
             public bool BlockVanillaUserCraft = true;
             public float MaxQueueSeconds = 600f;
-            // Q opens the vanilla craft UI only on the client. The server cannot hide that UI, so we rebind the key to craftmenu.toggle.
-            public bool BindCraftKey = true;
+            // The crafting screen is client-side. Remote "bind" is ignored by the client, so the menu is parented to the
+            // Crafting layer: it is shown exactly when the player opens crafting (Q / inventory.togglecrafting) and covers the vanilla panel.
+            public string UiLayer = "Crafting";
+            public bool BindCraftKey = false;
             public string CraftKey = "q";
-            // Restored when the player leaves or the plugin unloads. Empty clears the bind (player can reset keys in options).
-            public string VanillaCraftKeyBind = "";
+            public string VanillaCraftKeyBind = "inventory.togglecrafting";
         }
 
         private class StoredData
@@ -224,7 +225,8 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(_config.ChatCommand)) _config.ChatCommand = "craft";
             if (string.IsNullOrWhiteSpace(_config.CraftKey)) _config.CraftKey = "q";
             _config.CraftKey = _config.CraftKey.Trim().ToLowerInvariant();
-            if (_config.VanillaCraftKeyBind == null) _config.VanillaCraftKeyBind = string.Empty;
+            if (string.IsNullOrWhiteSpace(_config.UiLayer)) _config.UiLayer = "Crafting";
+            if (string.IsNullOrWhiteSpace(_config.VanillaCraftKeyBind)) _config.VanillaCraftKeyBind = "inventory.togglecrafting";
             SaveConfig();
         }
 
@@ -261,47 +263,41 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             RebuildCatalog();
-            timer.Once(1f, RefreshCustomRecipes);
-            if (_config.BindCraftKey)
+            timer.Once(1f, () =>
             {
+                RefreshCustomRecipes();
                 foreach (BasePlayer player in BasePlayer.activePlayerList)
-                    ApplyCraftBind(player);
-            }
+                    EnsureCraftUi(player);
+            });
         }
 
         private void OnPlayerConnected(BasePlayer player)
         {
             if (player == null) return;
-            // Bind as soon as the player entity exists, then reinforce while the client finishes loading.
-            ApplyCraftBind(player);
-            ScheduleCraftBind(player);
-        }
-
-        private void OnPlayerSleepEnded(BasePlayer player)
-        {
-            if (player == null) return;
-            ApplyCraftBind(player);
-        }
-
-        private void ScheduleCraftBind(BasePlayer player)
-        {
-            if (player == null) return;
             ulong id = player.userID;
-            // Immediate NextTick + short retries: first join often drops the earliest bind packets.
-            float[] delays = { 0.1f, 1f, 3f, 8f, 20f };
-            for (int i = 0; i < delays.Length; i++)
+            timer.Once(2f, () =>
             {
-                float delay = delays[i];
-                bool tip = i == 2;
-                timer.Once(delay, () =>
-                {
-                    BasePlayer p = BasePlayer.FindByID(id);
-                    if (p == null || !p.IsConnected) return;
-                    ApplyCraftBind(p);
-                    if (tip && _config.BindCraftKey && CanUseMenu(p))
-                        p.ChatMessage("[Craft] Клавіша Q відкриває наше меню крафту. Команда: /" + _config.ChatCommand);
-                });
-            }
+                BasePlayer p = BasePlayer.FindByID(id);
+                EnsureCraftUi(p);
+            });
+        }
+
+        private void OnPlayerSleepEnded(BasePlayer player) => EnsureCraftUi(player);
+
+        /// <summary>Puts the menu on the Crafting layer so Q (inventory.togglecrafting) shows it instead of the vanilla panel.</summary>
+        private void EnsureCraftUi(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || !CanUseMenu(player)) return;
+            if (!IsOpen(player)) OpenUi(player);
+        }
+
+        private object OnClientCommand(Network.Connection connection, string text)
+        {
+            if (connection == null || string.IsNullOrEmpty(text)) return null;
+            if (text.IndexOf("inventory.togglecrafting", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            BasePlayer player = connection.player as BasePlayer;
+            EnsureCraftUi(player);
+            return null;
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -797,15 +793,15 @@ namespace Oxide.Plugins
                 st.Search = args.Length > 1 ? string.Join(" ", args.Skip(1).ToArray()) : string.Empty;
 
             OpenUi(player);
-            ApplyCraftBind(player);
+            player.SendConsoleCommand("inventory.togglecrafting");
         }
 
         private void CmdToggle(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
             if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
-            if (IsOpen(player)) CloseUi(player);
-            else OpenUi(player);
+            OpenUi(player);
+            player.SendConsoleCommand("inventory.togglecrafting");
         }
 
         private void CmdOpenConsole(ConsoleSystem.Arg arg)
@@ -813,6 +809,7 @@ namespace Oxide.Plugins
             BasePlayer player = arg.Player();
             if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
             OpenUi(player);
+            player.SendConsoleCommand("inventory.togglecrafting");
         }
 
         private bool IsOpen(BasePlayer player) => player != null && _open.Contains(player.userID);
@@ -820,7 +817,9 @@ namespace Oxide.Plugins
         private void CmdClose(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
-            if (player != null) CloseUi(player);
+            if (player == null) return;
+            // Leave the crafting screen. The menu stays on the Crafting layer for the next Q press.
+            player.SendConsoleCommand("inventory.togglecrafting");
         }
 
         private void CmdCat(ConsoleSystem.Arg arg)
@@ -1628,13 +1627,12 @@ namespace Oxide.Plugins
 
             ui.Add(new CuiElement
             {
-                Parent = "Overlay",
+                Parent = _config.UiLayer,
                 Name = UiRoot,
                 Components =
                 {
-                    new CuiImageComponent { Color = ColBackdrop, Material = BlurMat },
-                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" },
-                    new CuiNeedsCursorComponent()
+                    new CuiImageComponent { Color = "0.02 0.02 0.02 0.96" },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
                 }
             });
 
