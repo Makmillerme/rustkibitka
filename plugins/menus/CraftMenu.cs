@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.4")]
+    [Info("CraftMenu", "rustkibitka", "0.4.5")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -38,9 +38,13 @@ namespace Oxide.Plugins
         // Reference pixels (CUI canvas is 1280x720); all rects are measured from the top-left of their parent.
         private const float MainW = 1126f;
         private const float MainH = 554f;
-        // Whole menu (tab buttons + frame) is lowered by this much: the buttons' top edge ends up 6 px from the screen top,
-        // the same gap as between the tab buttons and the frame (original position was -4 px, i.e. clipped).
+        // Vertical nudge of the main panel inside the Crafting-layer root (root is clipped so native top tabs + belt stay free).
         private const float TopShift = 10f;
+        // Root sits between the native top tabs and the hotbar (CUI canvas 720px). Tune with a screenshot if needed.
+        private const float RootMinY = 0.14f;
+        private const float RootMaxY = 0.895f;
+        // Parent center is above screen center; shift content down so it still covers the native craft body.
+        private static readonly float RootCenterShiftY = ((RootMinY + RootMaxY) * 0.5f - 0.5f) * 720f;
         private const float LeftW = 562f;
         private const float RightX = 568f;
         private const float RightW = 558f;
@@ -1673,8 +1677,8 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, UiShield);
             var ui = new CuiElementContainer();
 
-            // No fullscreen dim: root is transparent. Opaque ColFrame covers only the craft panel so the belt stays visible below.
-            // Root stops above the hotbar (~14% of screen) so the belt stays clickable. Size will be fine-tuned from a screenshot.
+            // Leave the native top tabs (Clan/Contacts/Inventory) and the belt uncovered so they stay clickable.
+            // Opaque ColFrame still covers the native craft body underneath. We cannot spawn tabs without that screen — only leave a hole.
             ui.Add(new CuiElement
             {
                 Parent = "Crafting",
@@ -1682,7 +1686,11 @@ namespace Oxide.Plugins
                 Components =
                 {
                     new CuiImageComponent { Color = "0 0 0 0" },
-                    new CuiRectTransformComponent { AnchorMin = "0 0.14", AnchorMax = "1 1" }
+                    new CuiRectTransformComponent
+                    {
+                        AnchorMin = "0 " + F(RootMinY),
+                        AnchorMax = "1 " + F(RootMaxY)
+                    }
                 }
             });
 
@@ -1697,9 +1705,8 @@ namespace Oxide.Plugins
                     {
                         AnchorMin = "0.5 0.5",
                         AnchorMax = "0.5 0.5",
-                        // Parent is shorter (from 0.14); shift down so the panel still lines up with the native craft area.
-                        OffsetMin = F(-MainW / 2f) + " " + F(-244f - TopShift - 50f),
-                        OffsetMax = F(MainW / 2f) + " " + F(310f - TopShift - 50f)
+                        OffsetMin = F(-MainW / 2f) + " " + F(-244f - TopShift - RootCenterShiftY),
+                        OffsetMax = F(MainW / 2f) + " " + F(310f - TopShift - RootCenterShiftY)
                     },
                     new CuiNeedsCursorComponent()
                 }
