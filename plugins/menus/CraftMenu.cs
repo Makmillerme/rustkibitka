@@ -240,7 +240,6 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.search", this, nameof(CmdSearch));
             cmd.AddConsoleCommand("craftmenu.searchclear", this, nameof(CmdSearchClear));
             cmd.AddConsoleCommand("craftmenu.cancel", this, nameof(CmdCancel));
-            cmd.AddConsoleCommand("craftmenu.qfwd", this, nameof(CmdQueueForward));
             cmd.AddConsoleCommand("craftmenu.skin", this, nameof(CmdSkin));
             cmd.AddConsoleCommand("craftmenu.tab", this, nameof(CmdTab));
         }
@@ -908,7 +907,7 @@ namespace Oxide.Plugins
             RefreshGridIfNeeded(player, st);
         }
 
-        /// <summary>CUI buttons only react to the left mouse button, so «правий клік = на крок вперед» is a small button in the tile corner.</summary>
+        /// <summary>Ctrl + left click on a queue tile moves it one step forward (called from CmdCancel).</summary>
         private void CmdQueueForward(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
@@ -928,7 +927,15 @@ namespace Oxide.Plugins
         {
             BasePlayer player = arg.Player();
             if (!IsOpen(player)) return;
-            CancelJob(player, arg.GetInt(0, 0));
+            int cancelIdx = arg.GetInt(0, 0);
+            // CUI buttons see only the left mouse button; held Ctrl (BUTTON.DUCK) is the modifier for move-forward.
+            bool ctrl = player.serverInput != null && player.serverInput.IsDown(BUTTON.DUCK);
+            if (ctrl)
+            {
+                CmdQueueForward(arg);
+                return;
+            }
+            CancelJob(player, cancelIdx);
             UiState st = GetState(player);
             AfterCraft(player, st);
         }
@@ -1791,7 +1798,7 @@ namespace Oxide.Plugins
         private const float QTile = 60f;
         private const float QGap = 6f;
 
-        /// <summary>One queue tile: left click cancels (orange cross marker), the small corner button moves it one step forward.</summary>
+        /// <summary>One queue tile: left click cancels (orange cross marker), Ctrl + left click moves it one step forward.</summary>
         private static void AddQueueTile(CuiElementContainer ui, string parent, CraftJob job, int index, float x, string name)
         {
             string t = Button(ui, parent, name, ColCell, "craftmenu.cancel " + index, TL(x, 7f, QTile, QTile));
@@ -1803,11 +1810,6 @@ namespace Oxide.Plugins
             {
                 float done = Mathf.Clamp01(1f - job.Remaining / job.Total);
                 Panel(ui, t, null, ColBlueEdge, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = F(done) + " 0", OffsetMin = "0 0", OffsetMax = "0 3" });
-            }
-            if (index > 0)
-            {
-                string fw = Button(ui, t, null, "0.10 0.10 0.10 0.85", "craftmenu.qfwd " + index, Corner(2f, 5f, 18f, false, false));
-                Label(ui, fw, "\u203a", 16, FontBold, TextAnchor.MiddleCenter, ColText, Inset(0f));
             }
         }
 
