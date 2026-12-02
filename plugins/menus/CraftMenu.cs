@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.2")]
+    [Info("CraftMenu", "rustkibitka", "0.4.3")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -62,12 +62,13 @@ namespace Oxide.Plugins
         private const float CtrlY = 512f;
         private const float CtrlH = 42f;
 
-        private const string ColBackdrop = "0.02 0.02 0.02 0.72";
-        private const string ColFrame = "0.07 0.07 0.065 0.84";
-        private const string ColSection = "0.12 0.12 0.11 0.84";
-        private const string ColCell = "0.2 0.2 0.18 0.72";
-        private const string ColRow = "0.16 0.16 0.15 0.58";
-        private const string ColRowAlt = "0.16 0.16 0.15 0.3";
+        private const string ColBackdrop = "0 0 0 0";
+        // Opaque panels so the native craft UI does not show through; belt stays free below the menu bounds.
+        private const string ColFrame = "0.07 0.07 0.065 1";
+        private const string ColSection = "0.12 0.12 0.11 1";
+        private const string ColCell = "0.2 0.2 0.18 1";
+        private const string ColRow = "0.16 0.16 0.15 1";
+        private const string ColRowAlt = "0.16 0.16 0.15 0.85";
         private const string ColBlue = "0.17 0.42 0.64 0.95";
         private const string ColBlueEdge = "0.29 0.6 0.86 1";
         private const string ColBlueTint = "0.17 0.42 0.64 0.22";
@@ -1675,16 +1676,16 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, UiShield);
             var ui = new CuiElementContainer();
 
-            // Crafting layer is visible only while Q/craft screen is open — that is how we hook Q without a remote bind.
+            // No fullscreen dim: root is transparent. Opaque ColFrame covers only the craft panel so the belt stays visible below.
+            // Root stops above the hotbar (~14% of screen) so the belt stays clickable. Size will be fine-tuned from a screenshot.
             ui.Add(new CuiElement
             {
                 Parent = "Crafting",
                 Name = UiRoot,
                 Components =
                 {
-                    new CuiImageComponent { Color = "0.02 0.02 0.02 0.98" },
-                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" },
-                    new CuiNeedsCursorComponent()
+                    new CuiImageComponent { Color = "0 0 0 0" },
+                    new CuiRectTransformComponent { AnchorMin = "0 0.14", AnchorMax = "1 1" }
                 }
             });
 
@@ -1699,9 +1700,11 @@ namespace Oxide.Plugins
                     {
                         AnchorMin = "0.5 0.5",
                         AnchorMax = "0.5 0.5",
-                        OffsetMin = F(-MainW / 2f) + " " + F(-244f - TopShift),
-                        OffsetMax = F(MainW / 2f) + " " + F(310f - TopShift)
-                    }
+                        // Parent is shorter (from 0.14); shift down so the panel still lines up with the native craft area.
+                        OffsetMin = F(-MainW / 2f) + " " + F(-244f - TopShift - 50f),
+                        OffsetMax = F(MainW / 2f) + " " + F(310f - TopShift - 50f)
+                    },
+                    new CuiNeedsCursorComponent()
                 }
             });
 
@@ -1735,8 +1738,8 @@ namespace Oxide.Plugins
             {
                 AnchorMin = "0.5 0.5",
                 AnchorMax = "0.5 0.5",
-                OffsetMin = "-220 " + F(324f - TopShift),
-                OffsetMax = "220 " + F(364f - TopShift)
+                OffsetMin = "-220 " + F(324f - TopShift - 50f),
+                OffsetMax = "220 " + F(364f - TopShift - 50f)
             });
 
             // Left: inventory, right: craft (active). Gap above the frame = 6px, same as the left/right block gap.
