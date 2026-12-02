@@ -1,0 +1,2 @@
+# 2026-12-01 (4)
+AdmPanel item search was English/shortname only (user typed Ukrainian 'драби' -> nothing). Now uses CraftMenu's data file carbon/data/CraftMenu_uk.json (shortname -> [UA name, description]) via static `_uk`/`LoadUk()`/`ItemName()`/`EnName()`. Spawn grid titles are UA when known; SpawnEntry.En added; SpawnMatches and FindDefs (give-item in player inventory manager) match UA, EN and shortname (OrdinalIgnoreCase; starts-with first). Selected item / chips / toasts show UA names. Hints say '(укр./англ.)'. VPS untouched.

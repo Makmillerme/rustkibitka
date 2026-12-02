@@ -1,7 +1,5 @@
-# UziUnfoldedAuto (superseded → FarmWeaponModes component 1)
+# UziUnfoldedAuto → FarmWeaponModes component 1
 
-Do not re-add `UziUnfoldedAuto.cs`.
+Do not re-add UziUnfoldedAuto.cs.
 
-Uzi logic lives in `FarmWeaponModes` v2.3+ as **Component 1** behind `UziUnfoldedFullAuto`.
-
-Critical: unfolded stock is client semi. Server autofire must use `CanShootNowUzi` (cooldown-window bypass), never M16 `CanShootNowM16Auto`.
+v2.8.0: client-driven auto for real recoil anim — temporary SetStockDeployed(false) while LMB held after first shot; stock stats on base recoil/repeatDelay. Not server FireShot loop.

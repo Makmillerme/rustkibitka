@@ -34,6 +34,9 @@ package-lock.json
 server/runtime/
 server/steamcmd/
 
+# Scratch SCP / download staging — not source of truth
+.deploy-staging/
+
 # Licensed Codefling .cs (Craft Menu, ServerPanel, …) — never commit
 third_party/paid/*.cs
 third_party/paid/**/*.cs
@@ -49,5 +52,9 @@ third_party/paid/**/*.cs
 .serena/cache/
 .serena/project.local.yml
 
-# Unused alternate branding exports (JPGs are canonical for server URLs)
+# Top-level branding PNG duplicates (JPGs are canonical for logo/header URLs).
+# Keep tracked: branding/photos/, branding/stickers/
 branding/*.png
+
+# Local RCON helper (hard-coded local password fallback)
+deploy/rcon-local/

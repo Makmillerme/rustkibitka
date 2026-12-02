@@ -1,12 +1,8 @@
-# FarmBlueprintFlux
+# FarmBlueprintFlux v1.6.8
 
-**Version:** 1.5.1
+## Page → book
+Only Outpost **Components**: 10 page → 1 book at index 0.
 
-## Books
-- `/bpup` + AutoCombinePages: PagesPerBook (default 10) page → 1 book.
-- Vanilla client craft UI cannot show server ItemBlueprints.
-- RegisterServerCraftRecipes / CraftIn* always forced false in LoadConfig.
-- Optional UI path: Codefling Craft Menu at WB (paid) — see `mem:paid-plugins-craft-serverpanel`.
-
-## Recycler
-Safezone/radtown efficiency + fragment scrap yield.
+## Strip safety (1.6.8)
+`StripPageBookOffer` must NOT touch **Газява** / Hazyava shops and must not strip merely because books are in inventory (that broke FarmHazyavaShop → Components catalog).
+Only strip when `HasPageBookSellOrder` (currency = page).

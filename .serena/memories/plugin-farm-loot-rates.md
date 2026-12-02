@@ -1,15 +1,19 @@
-FarmLootRates v1.1.0
+# FarmLootRates v1.2.0
 
 ## Components
-×1.5 from barrels/crates
+×1.5 from barrels/crates (unchanged).
 
-## Blueprint caps
-- Small = WB 0–1, Large/Mid = WB2, Tier3 = WB3
-- Barrel: max 1 small, 0 mid, 0 T3
-- Normal: max 4 small, 0 mid, 0 T3
-- Military: max 5 small, 2 mid, **1 T3**
-- Elite: max 6 small, 2 mid, **3 T3** (2–3 range via cap 3)
-- Top (locked/bradley/heli/supply): max 8 small, 3 mid, **3 T3**
+## Blueprints (WB0–1 small / WB2 mid / WB3 books)
+Reshape vanilla BP loot: chance + random Min–Max (clone if need more).
+
+| Tier | Small | Mid | T3 (books) |
+|------|-------|-----|------------|
+| Barrel | 1 | — | — |
+| Normal | 1–3 | 0–1 @22% | — |
+| Military (`crate_normal_2`+) | 2–5 | 1–3 @40% | 0–1 @28%; strip small if mid/T3 |
+| Elite / Top | rare 1–2 @8–12% | **XOR** 2–5 | **XOR** 2–3 |
+
+Elite/Top: exclusive mid OR books (~55% books when both spawned).
 
 ## File
-plugins/FarmLootRates.cs
+`plugins/FarmLootRates.cs`

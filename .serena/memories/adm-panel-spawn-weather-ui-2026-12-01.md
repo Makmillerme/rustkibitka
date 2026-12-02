@@ -1,0 +1,9 @@
+# 2026-12-01 (2): AdmPanel spawn/weather/inputs/footer
+
+- Inputs: root cause of dead text fields = placeholder Label drawn AFTER the CuiInputField (swallowed clicks). `Input()` helper now takes `hint` and draws it before the field, bound via PlaceholderId/PlaceholderParentId (same as CraftMenu.DrawSearch). Used by: players search (+clear X), reason, give-item query, spawn search. Search applies on Enter only.
+- Inventory commands renamed `admpanel.invmode open|close` (old `admpanel.inv` was a prefix of invsel/invact; back button was reported dead). Layout: Drop/Delete row, Take below; give panel moved lower; big give button bottom-left.
+- Weather: now uses vanilla Climate presets via `weather.load <name>` (found by name contains: clear, overcast, rain->RainMild, storm, fog) and `weather.reset` for auto; presets in this build: Clear, Dust, Fog, Overcast, RainMild, RainHeavy, Storm (logged at plugin load). wind/rainbow: reset + manual weather.* vars. Manual vars (Fogginess override) gave black sky on client. Blood moon: `env.redMoon` is a ReplicatedVar -> must `ServerMgr.SendReplicatedVars("env.")`; visible only at night.
+- Footer status bar and the 'admin commands in chat disabled' text removed; body now 16px from bottom (488px tall). `BuildFooter` only draws a toast (bottom center) when Flash is active; Refresh/RefreshPlayers/RefreshRows re-add it above the body.
+- Spawn tab rewritten: left category list (Наші first, then all ItemCategory buckets built once from ItemManager.itemList in BuildVanilla), right: qty chips, search (title/shortname, over all items + custom), pager, 7x3 grid. Vanilla ids `item:<shortname>`; SpawnEntry.Custom/Category added; GiveEntry only calls API_Create/renames for Custom. Commands admpanel.spcat / admpanel.spsearch.
+- Tool: dnlib probe at %TEMP%\dnlib_probe3\DnProbe (edit Program.cs, dotnet build, dotnet DnProbe.dll Assembly-CSharp.dll ...) for IL/attribute inspection.
+- VPS not touched.

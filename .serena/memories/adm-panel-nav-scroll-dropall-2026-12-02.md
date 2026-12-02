@@ -1,0 +1,6 @@
+# 2026-12-02 AdmPanel: nav row, wear strip, drop-all, scrollable categories + commit rule
+- Players inventory view: Back/Refresh now ONE row at top of right column (y=62); give panel starts y=98 (input 116, icon grid 148, chosen 250, qty 270, give btn 300), selected-item box at 362 (h112). Wear grid = 6 cols (6 + 2 below); 'Drop all' button (admpanel.dropall, CmdDropAll, 2-step confirm 'dropall:<id>') sits next to the 2 lower wear slots; drops main+belt+wear items on the ground (not deleting).
+- Spawn categories are in a CuiScrollViewComponent (UiSpCats + '.Scroll'); buttons named UiSpCats+'.c.'+key+'~gen'. CmdSpawnCat uses UpdateCatHighlight() (add new button gen+1 then destroy old, only the 2 affected buttons) so scroll position is kept; full redraw (search, tab change) resets scroll. UiState.CatGen.
+- CH47 spawned via ch47.entity: engine always on, no fuel system in vanilla; note updated in the tile. Patrol heli: AI only (no seats) -> not offered; Heli Ride (uMod, noclip-based) is the only way to 'fly' it.
+- Rule .cursor/rules/auto-commit.mdc: commit after every task (no push without request, scan for secrets with .cursor/scripts/scan-untracked.ps1). deploy/rcon-local/ gitignored (hard-coded local RCON password fallback in rcon.js).
+- First big commit batch on 2026-12-02 captured all previously uncommitted work (plugins reorg, AdmPanel, memories).

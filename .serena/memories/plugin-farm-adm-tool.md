@@ -1,8 +1,12 @@
-FarmAdmTool v1.1.0
+# AdmTool + AdmPanel (2026-12-01)
 
-/admtool on|off|status (alias /at) — admin only
-Bundle when ON:
-- god (LocalGod / fallback)
-- infinite ammo + no reload (LocalAmmo / fallback)
-- bow rockets (FarmBowRockets / fallback)
-- bots ignore: OnNpcTarget (BaseEntity/BaseNpc/HumanNPC) → scientists/animals/Gen2 AI do not target active admin (config BotsIgnoreAdmin)
+## Bug fixed
+Duplicate old `Farm Adm Tool` + new `Adm Tool` both loaded → `/at on` hit one instance, command gate used another (`IsActive` false). Unloaded Farm* duplicates.
+
+## UX
+- `/admin` opens **AdmPanel** CUI (master switch + Vanish/Radar/Remove toggles, padmin, surface, help).
+- `/admin help` — chat list with explanations; `/craft` always without at.
+- `/at on|off` still toggles master via AdmTool.SetActive (Call from panel).
+
+## Plugins
+AdmTool, AdmPanel, AdmCombat, AdmCreative, BowRockets.
