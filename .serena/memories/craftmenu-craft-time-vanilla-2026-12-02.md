@@ -1,0 +1,4 @@
+# 2026-12-02 CraftMenu: vanilla craft time
+- Bug: CraftMenu used raw `bp.time` for the displayed time and the queue. The game uses ItemCrafter.GetScaledDuration(bp, workbenchLevel, tutorial) (public static) which calls ItemBlueprint.GetCraftTime(): time (or era BlueprintOverride.craftTime), capped by Min(5 + max(wbRequired,1)*10 for stackable!=1/holdable/wearable/usable/Construction/Traps items else 5, time) unless ForceThisCraftTime; then x0.5 if player's bench level = required+1, x0.25 if >= required+2 (tutorial: x0.25).
+- Fix: CraftMenu.CraftSeconds(player, bp) = ItemCrafter.GetScaledDuration(bp, GetWorkbenchLevel(player), false) (fallback bp.GetCraftTime()); used in TryEnqueueCraft (timeEach) and DrawHeader time box. Custom recipes keep recipe.Time.
+- Verified via dnlib IL dump of Assembly-CSharp. Not compared in-game yet (header should now show scaled value; bench level change redraws via bench watch).

@@ -1009,6 +1009,24 @@ namespace Oxide.Plugins
             return Mathf.Max(0, max);
         }
 
+        /// <summary>
+        /// Vanilla craft time of ONE item for this player: ItemBlueprint.GetCraftTime() (era overrides, cap by item type)
+        /// scaled by the workbench level above the required one (x0.5 for +1, x0.25 for +2) via ItemCrafter.GetScaledDuration.
+        /// The raw 'bp.time' field is NOT what the game uses.
+        /// </summary>
+        private float CraftSeconds(BasePlayer player, ItemBlueprint bp)
+        {
+            if (bp == null) return 0f;
+            try
+            {
+                return ItemCrafter.GetScaledDuration(bp, (float)GetWorkbenchLevel(player), false);
+            }
+            catch
+            {
+                return bp.GetCraftTime();
+            }
+        }
+
         private bool TryEnqueueCraft(BasePlayer player, ItemBlueprint bp, int count, ulong skinId)
         {
             if (!_config.Enabled || player == null || bp?.targetItem == null) return false;
@@ -1034,7 +1052,7 @@ namespace Oxide.Plugins
                 return false;
             }
 
-            float timeEach = Mathf.Max(0.1f, bp.time);
+            float timeEach = Mathf.Max(0.1f, CraftSeconds(player, bp));
             List<CraftJob> queue = GetQueue(player);
             float queued = queue.Sum(j => j.Remaining);
             if (_config.MaxQueueSeconds > 0f && queued + timeEach * count > _config.MaxQueueSeconds)
@@ -2289,7 +2307,7 @@ namespace Oxide.Plugins
 
             string timeBox = Panel(ui, h, null, ColRow, TL(128f, 52f, 100f, 26f));
             Sprite(ui, timeBox, "assets/icons/stopwatch.png", ColDim, TL(6f, 5f, 16f, 16f));
-            Label(ui, timeBox, Seconds(bp.time) + " СЕК", 13, FontBold, TextAnchor.MiddleLeft, ColText, TL(28f, 0f, 70f, 26f));
+            Label(ui, timeBox, Seconds(CraftSeconds(player, bp)) + " СЕК", 13, FontBold, TextAnchor.MiddleLeft, ColText, TL(28f, 0f, 70f, 26f));
 
             string amountBox = Panel(ui, h, null, ColRow, TL(234f, 52f, 64f, 26f));
             Label(ui, amountBox, "+" + (bp.amountToCreate > 0 ? bp.amountToCreate : 1), 13, FontBold, TextAnchor.MiddleCenter, ColText, Inset(0f));
