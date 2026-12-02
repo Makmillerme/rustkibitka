@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.3")]
+    [Info("CraftMenu", "rustkibitka", "0.4.4")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -23,7 +23,6 @@ namespace Oxide.Plugins
         private const string UiRoot = "FCM.Root";
         private const string UiShield = "FCM.Shield";
         private const string UiMain = "FCM.Main";
-        private const string UiTabs = "FCM.Tabs";
         private const string UiCats = "FCM.Cats";
         private const string UiGrid = "FCM.Grid";
         private const string UiSearch = "FCM.Search";
@@ -152,7 +151,6 @@ namespace Oxide.Plugins
             public int TrackedWorkbench = -1;
             public string CustomKey;
             public int PanelGen;
-            public string TabsName;
             public string CatsName;
             public string GridName;
             public string SearchName;
@@ -268,7 +266,6 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.searchclear", this, nameof(CmdSearchClear));
             cmd.AddConsoleCommand("craftmenu.cancel", this, nameof(CmdCancel));
             cmd.AddConsoleCommand("craftmenu.skin", this, nameof(CmdSkin));
-            cmd.AddConsoleCommand("craftmenu.tab", this, nameof(CmdTab));
             cmd.AddConsoleCommand("craftmenu.toggle", this, nameof(CmdToggle));
             cmd.AddConsoleCommand("craftmenu.open", this, nameof(CmdOpenConsole));
         }
@@ -1597,7 +1594,7 @@ namespace Oxide.Plugins
             UiState st;
             if (_ui.TryGetValue(player.userID, out st) && st != null)
             {
-                st.TabsName = st.CatsName = st.GridName = st.SearchName = st.QueueName = st.DetailName = null;
+                st.CatsName = st.GridName = st.SearchName = st.QueueName = st.DetailName = null;
             }
         }
 
@@ -1719,8 +1716,7 @@ namespace Oxide.Plugins
             CuiHelper.AddUi(player, ui);
             _open.Add(player.userID);
 
-            st.TabsName = st.CatsName = st.GridName = st.SearchName = st.QueueName = st.DetailName = null;
-            DrawTabs(player, st);
+            st.CatsName = st.GridName = st.SearchName = st.QueueName = st.DetailName = null;
             DrawCats(player, st);
             DrawGrid(player, st);
             DrawSearch(player, st);
@@ -1728,46 +1724,6 @@ namespace Oxide.Plugins
             DrawDetail(player, st);
             st.TrackedWorkbench = GetWorkbenchLevel(player);
             EnsureBenchWatch(player);
-        }
-
-        private void DrawTabs(BasePlayer player, UiState st)
-        {
-            string name = NextPanel(st, UiTabs);
-            var ui = new CuiElementContainer();
-            Panel(ui, UiRoot, name, "0 0 0 0", new CuiRectTransformComponent
-            {
-                AnchorMin = "0.5 0.5",
-                AnchorMax = "0.5 0.5",
-                OffsetMin = "-220 " + F(324f - TopShift - 50f),
-                OffsetMax = "220 " + F(364f - TopShift - 50f)
-            });
-
-            // Left: inventory, right: craft (active). Gap above the frame = 6px, same as the left/right block gap.
-            string inv = Button(ui, name, null, ColSection, "craftmenu.tab inventory", TL(0f, 0f, 214f, 40f));
-            Sprite(ui, inv, "assets/icons/enter.png", ColText, TL(16f, 8f, 24f, 24f));
-            Label(ui, inv, "ІНВЕНТАР", 16, FontBold, TextAnchor.MiddleCenter, ColText, TL(48f, 0f, 150f, 40f));
-
-            string craft = Button(ui, name, null, ColBlue, "craftmenu.tab craft", TL(226f, 0f, 214f, 40f));
-            Label(ui, craft, "ВИГОТОВИТИ", 16, FontBold, TextAnchor.MiddleCenter, ColText, TL(12f, 0f, 150f, 40f));
-            Sprite(ui, craft, "assets/icons/exit.png", ColText, TL(170f, 8f, 24f, 24f));
-
-
-            CommitPanel(player, ui, ref st.TabsName, name);
-        }
-
-        private void CmdTab(ConsoleSystem.Arg arg)
-        {
-            BasePlayer player = arg.Player();
-            if (player == null) return;
-            string tab = arg.GetString(0, "craft");
-            if (tab.Equals("inventory", StringComparison.OrdinalIgnoreCase))
-            {
-                player.SendConsoleCommand("inventory.togglecrafting");
-                player.SendConsoleCommand("inventory.toggle");
-                ScheduleRearm(player);
-                return;
-            }
-            OpenUi(player);
         }
 
         private void DrawCats(BasePlayer player, UiState st)

@@ -1,3 +1,4 @@
-# CraftMenu 0.4.3: opaque panel, no fullscreen dim (2026-12-02)
+# CraftMenu 0.4.4: native tabs only (2026-12-02)
 
-Removed fullscreen darkening. Root on Crafting is transparent and clipped above the hotbar (AnchorMin y=0.14) so the belt stays visible/clickable. ColFrame/Section/Cell are opaque (alpha 1) so native craft does not show through the menu body. Vertical offsets shifted -50 to match the shorter parent. Exact cover size pending user screenshot.
+0.4.3: opaque panel, no fullscreen dim, root clipped above belt (AnchorMin y=0.14).
+0.4.4: removed custom ІНВЕНТАР/ВИГОТОВИТИ CUI tabs (DrawTabs/CmdTab). Native client tabs switch Inventory vs Crafting views; our menu lives on Crafting layer so native Inventory hides it and craft shows it again. CanCraft still blocks vanilla queue. Exact cover size still pending screenshot.
