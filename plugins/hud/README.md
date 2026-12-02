@@ -2,7 +2,7 @@
 
 Плагіни інтерфейсу поверх гри.
 
-## MiniMapRound 1.6.0 (на базі MixMods 1.0.8)
+## MiniMapRound 1.6.1 (на базі MixMods 1.0.8)
 
 Кругла мінікарта у правому верхньому куті. Оригінал: MixMods ([directory.mixapps.store/listing/minimap-round](https://directory.mixapps.store/listing/minimap-round)), SHA-256 архіву `5017f4f0f1b9c203e2ddf6eb8446e6668ee6001f95f1a3f6f0793009747a8f10`. Ліцензія: [`LICENCE.txt`](LICENCE.txt). Можна запускати і змінювати на своїх серверах, не можна продавати чи викладати на інші майданчики, у файлі лишається згадка MixMods.
 
@@ -60,7 +60,7 @@
 | Map texture resolution | 2048 | Сторона картинки в пікселях, 1024 до 4096. Картинка JPEG, 2048 дає близько 650 КБ |
 | Max map image size KB | 1200 | Ліміт розміру картинки. Якщо рендер важчий, роздільність зменшується на чверть і рендер повторюється. Без ліміту клієнт вилітає при вході |
 | Default zoom step | 2 | Початковий масштаб, від 0 (уся карта) до 4 |
-| Player marker size | 20 | Діаметр маркера гравця в пікселях, 10 до 48 |
+| Player marker size | 13 | Діаметр маркера гравця в пікселях, 10 до 48. Тримай меншим за висоту стікера позначки (`Map note icon height`, 16) |
 | Show heading arrow | true | Стрілка замість `player.png` |
 | Show monument names | true | Підписи й затемнення кнопки `M` |
 | Show map notes (pins and death marker) | true | Власні позначки, пінги, місце смерті |

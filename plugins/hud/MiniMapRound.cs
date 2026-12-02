@@ -16,7 +16,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.6.0")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.6.1")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -111,7 +111,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Max map image size KB")] public int MaxKb = 1200;
         [JsonProperty("Default zoom step (0 whole map, 4 closest)")] public int DefaultZoom = 2;
         [JsonProperty("Show heading arrow")] public bool HeadingArrow = true;
-        [JsonProperty("Player marker size")] public int MarkerSize = 20;
+        [JsonProperty("Player marker size")] public int MarkerSize = 13;
         [JsonProperty("Show monument names")] public bool ShowNames = true;
         [JsonProperty("Show map notes (pins and death marker)")] public bool ShowNotes = true;
         [JsonProperty("Show team members")] public bool ShowTeam = true;
