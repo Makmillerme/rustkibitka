@@ -1,3 +1,11 @@
-# CraftMenu 0.4.5: native tabs clickable (2026-12-02)
+# CraftMenu 0.4.8: layout approved (2026-12-02)
 
-Cannot show native tabs without opening the craft screen — they are part of that client UI. Fix: CUI root clipped to AnchorMin y=0.14 / AnchorMax y=0.895 so native top tabs (Clan/Contacts/Inventory) and the belt stay uncovered and clickable; opaque ColFrame still covers the native craft body. RootCenterShiftY compensates parent center. Exact cover size still pending screenshot.
+User confirmed the craft menu cover looks ideal.
+
+Final layout:
+- Parent: Crafting layer (Q = inventory.togglecrafting; remote bind blocked).
+- Root clipped AnchorMin y=0.14 / Max y=0.895 so native top tabs + belt stay clickable.
+- Opaque ColFrame/sections; no fullscreen dim.
+- LeftShift=12 on UiMain; even frame pad ±8 on all sides.
+- No custom ІНВЕНТАР/ВИГОТОВИТИ tabs; no side CRAFT HUD button.
+- CanCraft/OnItemCraft still block vanilla queue.
