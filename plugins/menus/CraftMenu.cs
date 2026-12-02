@@ -36,6 +36,8 @@ namespace Oxide.Plugins
         // Reference pixels (CUI canvas is 1280x720); all rects are measured from the top-left of their parent.
         private const float MainW = 1126f;
         private const float MainH = 554f;
+        // Whole menu (tab buttons + frame) is lowered by this much so its top edge sits where the admin panel's does (50 px from the top).
+        private const float TopShift = 54f;
         private const float LeftW = 562f;
         private const float RightX = 568f;
         private const float RightW = 558f;
@@ -1457,8 +1459,8 @@ namespace Oxide.Plugins
                     {
                         AnchorMin = "0.5 0.5",
                         AnchorMax = "0.5 0.5",
-                        OffsetMin = F(-MainW / 2f) + " -244",
-                        OffsetMax = F(MainW / 2f) + " 310"
+                        OffsetMin = F(-MainW / 2f) + " " + F(-244f - TopShift),
+                        OffsetMax = F(MainW / 2f) + " " + F(310f - TopShift)
                     }
                 }
             });
@@ -1493,8 +1495,8 @@ namespace Oxide.Plugins
             {
                 AnchorMin = "0.5 0.5",
                 AnchorMax = "0.5 0.5",
-                OffsetMin = "-220 324",
-                OffsetMax = "220 364"
+                OffsetMin = "-220 " + F(324f - TopShift),
+                OffsetMax = "220 " + F(364f - TopShift)
             });
 
             // Left: inventory, right: craft (active). Gap above the frame = 6px, same as the left/right block gap.
