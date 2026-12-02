@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.6")]
+    [Info("CraftMenu", "rustkibitka", "0.4.7")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -40,6 +40,8 @@ namespace Oxide.Plugins
         private const float MainH = 554f;
         // Vertical nudge of the main panel inside the Crafting-layer root (root is clipped so native top tabs + belt stay free).
         private const float TopShift = 10f;
+        // Shift the whole craft panel left so it covers the native category strip (not a fake side bar).
+        private const float LeftShift = 12f;
         // Root sits between the native top tabs and the hotbar (CUI canvas 720px). Tune with a screenshot if needed.
         private const float RootMinY = 0.14f;
         private const float RootMaxY = 0.895f;
@@ -1705,19 +1707,19 @@ namespace Oxide.Plugins
                     {
                         AnchorMin = "0.5 0.5",
                         AnchorMax = "0.5 0.5",
-                        OffsetMin = F(-MainW / 2f) + " " + F(-244f - TopShift - RootCenterShiftY),
-                        OffsetMax = F(MainW / 2f) + " " + F(310f - TopShift - RootCenterShiftY)
+                        OffsetMin = F(-MainW / 2f - LeftShift) + " " + F(-244f - TopShift - RootCenterShiftY),
+                        OffsetMax = F(MainW / 2f - LeftShift) + " " + F(310f - TopShift - RootCenterShiftY)
                     },
                     new CuiNeedsCursorComponent()
                 }
             });
 
-            // Extra left overhang covers the native category highlight that peeks past our panel.
+            // Small even frame pad (half of the previous left-only strip). Coverage comes from LeftShift on UiMain.
             Panel(ui, UiMain, null, ColFrame, new CuiRectTransformComponent
             {
                 AnchorMin = "0 0",
                 AnchorMax = "1 1",
-                OffsetMin = "-24 -8",
+                OffsetMin = "-12 -8",
                 OffsetMax = "8 8"
             });
 
