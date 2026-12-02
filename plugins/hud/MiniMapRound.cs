@@ -76,7 +76,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Map size")] public int Size = 170;
         [JsonProperty("Margin")] public int Margin = 16;
         [JsonProperty("Left shift")] public int Shift = 0;
-        [JsonProperty("Refresh seconds")] public float Refresh = 1f;
+        [JsonProperty("Refresh seconds")] public float Refresh = 0.1f;
         [JsonProperty("Use the vanilla map render")] public bool Vanilla = true;
         [JsonProperty("Map texture resolution")] public int Resolution = 2048;
         [JsonProperty("Max map image size KB")] public int MaxKb = 1200;
@@ -102,7 +102,7 @@ public class MiniMapRound : RustPlugin
         if (_config.Size > 320) _config.Size = 320;
         if (_config.Margin < 0) _config.Margin = 0;
         if (_config.Shift < 0) _config.Shift = 0;
-        if (_config.Refresh < 0.5f) _config.Refresh = 0.5f;
+        if (_config.Refresh < 0.016f) _config.Refresh = 0.016f;
         if (_config.Resolution < 1024) _config.Resolution = 1024;
         if (_config.Resolution > 4096) _config.Resolution = 4096;
         if (_config.MaxKb < 200) _config.MaxKb = 200;
@@ -166,7 +166,7 @@ public class MiniMapRound : RustPlugin
         var zoom = ZoomAt(player.userID);
         _view.Remove(player.userID);
         var c = new CuiElementContainer();
-        Follow(c, player, nx, ny, zoom);
+        Follow(c, player, nx, ny, zoom, false);
         CuiHelper.DestroyUi(player, Dot);
         CuiHelper.DestroyUi(player, GridName);
         Place(c, nx, ny, zoom, player);
@@ -657,10 +657,20 @@ public class MiniMapRound : RustPlugin
         GridAt(c, player);
     }
 
-    private void Token(CuiElementContainer c, float px, float py, BasePlayer player)
+    private void Token(CuiElementContainer c, float px, float py, BasePlayer player, bool update = false)
     {
         var culture = CultureInfo.InvariantCulture;
         var spot = px.ToString("0.###", culture) + " " + py.ToString("0.###", culture);
+        if (update)
+        {
+            // Same element, new position (and new arrow when the heading sector changed): no flicker, nothing re-sent but the numbers.
+            var moved = new CuiElement { Name = Dot, Update = true };
+            if (_arrowsReady) moved.Components.Add(new CuiRawImageComponent { Png = _arrows[Sector(player)], Color = "1 1 1 1" });
+            var half = _arrowsReady ? 11 : (_art.ContainsKey("mark") ? 8 : 5);
+            moved.Components.Add(new CuiRectTransformComponent { AnchorMin = spot, AnchorMax = spot, OffsetMin = (-half) + " " + (-half), OffsetMax = half + " " + half });
+            c.Add(moved);
+            return;
+        }
         if (_arrowsReady)
         {
             c.Add(new CuiElement
@@ -697,7 +707,7 @@ public class MiniMapRound : RustPlugin
         });
     }
 
-    private void GridAt(CuiElementContainer c, BasePlayer player)
+    private void GridAt(CuiElementContainer c, BasePlayer player, bool update = false)
     {
         var key = Px(Key);
         var top = WellTop();
@@ -705,6 +715,19 @@ public class MiniMapRound : RustPlugin
         var left = WellLeft(1);
         var right = left + key;
         var where = MapHelper.PositionToString(player.transform.position);
+        if (update)
+        {
+            c.Add(new CuiElement
+            {
+                Name = GridName,
+                Update = true,
+                Components =
+                {
+                    new CuiTextComponent { Text = where, FontSize = 9, Align = TextAnchor.MiddleCenter, Color = "0.96 0.91 0.82 1" }
+                }
+            });
+            return;
+        }
         c.Add(new CuiLabel
         {
             Text = { Text = where, FontSize = 9, Align = TextAnchor.MiddleCenter, Color = "0.96 0.91 0.82 1" },
@@ -799,14 +822,12 @@ public class MiniMapRound : RustPlugin
         if (!dotMoved && !gridMoved) return;
         if (dotMoved)
         {
-            CuiHelper.DestroyUi(player, Dot);
-            Token(c, OnWindow(nx, zoom), OnWindow(ny, zoom), player);
+            Token(c, OnWindow(nx, zoom), OnWindow(ny, zoom), player, true);
             _pin[player.userID] = dot;
         }
         if (gridMoved)
         {
-            CuiHelper.DestroyUi(player, GridName);
-            GridAt(c, player);
+            GridAt(c, player, true);
             _grid[player.userID] = grid;
         }
         CuiHelper.AddUi(player, c);
@@ -841,7 +862,9 @@ public class MiniMapRound : RustPlugin
         return min + max;
     }
 
-    private bool Follow(CuiElementContainer c, BasePlayer player, float nx, float ny, float zoom)
+    /// <summary>Moves the map picture under the window. A normal tick only updates its rect transform (no destroy, no flicker, a few bytes);
+    /// after a zoom change the picture is built again because the monument names depend on the zoom step.</summary>
+    private bool Follow(CuiElementContainer c, BasePlayer player, float nx, float ny, float zoom, bool update = true)
     {
         var key = ViewKey(nx, ny, zoom);
         string prior;
@@ -849,6 +872,19 @@ public class MiniMapRound : RustPlugin
         _view[player.userID] = key;
         string min, max;
         Sheet(nx, ny, zoom, _config.Size, out min, out max);
+        if (update)
+        {
+            c.Add(new CuiElement
+            {
+                Name = Map,
+                Update = true,
+                Components =
+                {
+                    new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = min, OffsetMax = max }
+                }
+            });
+            return true;
+        }
         CuiHelper.DestroyUi(player, Map);
         AddMap(c, min, max, player.userID);
         return true;
