@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.3.3")]
+    [Info("CraftMenu", "rustkibitka", "0.3.4")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -272,8 +272,34 @@ namespace Oxide.Plugins
         private void OnPlayerConnected(BasePlayer player)
         {
             if (player == null) return;
-            // Bind after the client finishes loading, otherwise the client ignores it.
-            timer.Once(3f, () => ApplyCraftBind(player));
+            // New players land in group default (craftmenu.use). Rebind Q several times: early packets are often ignored.
+            ScheduleCraftBind(player);
+        }
+
+        private void OnPlayerSleepEnded(BasePlayer player)
+        {
+            if (player == null) return;
+            ApplyCraftBind(player);
+        }
+
+        private void ScheduleCraftBind(BasePlayer player)
+        {
+            if (player == null) return;
+            ulong id = player.userID;
+            float[] delays = { 2f, 6f, 15f, 35f };
+            for (int i = 0; i < delays.Length; i++)
+            {
+                float delay = delays[i];
+                bool tip = i == 1;
+                timer.Once(delay, () =>
+                {
+                    BasePlayer p = BasePlayer.FindByID(id);
+                    if (p == null || !p.IsConnected) return;
+                    ApplyCraftBind(p);
+                    if (tip && _config.BindCraftKey && CanUseMenu(p))
+                        p.ChatMessage("[Craft] Клавіша Q відкриває наше меню крафту. Команда: /" + _config.ChatCommand);
+                });
+            }
         }
 
         private void OnPluginLoaded(Plugin plugin)
