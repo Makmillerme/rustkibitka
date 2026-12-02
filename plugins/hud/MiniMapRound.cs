@@ -115,7 +115,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Show team members")] public bool ShowTeam = true;
         [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
         [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
-        [JsonProperty("Open button size")] public int OpenSize = 46;
+        [JsonProperty("Open button size")] public int OpenSize = 30;
     }
 
     protected override void LoadDefaultConfig() => _config = new ConfigData();

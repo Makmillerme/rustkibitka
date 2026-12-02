@@ -65,7 +65,7 @@
 | Show team members | true | Учасники команди |
 | Show world events (cargo ship, helicopters, crates, vendor) | true | Події світу |
 | Marks refresh seconds | 0.5 | Як часто звіряти мітки, від 0,1 |
-| Open button size | 46 | Розмір круглої кнопки, яка відкриває сховану карту, 28 до 96. Стоїть у куті з відступом Margin мінус 8 |
+| Open button size | 30 | Розмір круглої кнопки, яка відкриває сховану карту, 28 до 96. Стоїть у куті з відступом Margin мінус 8 |
 
 Після зміни ключів конфігу плагін треба перезавантажити (`c.reload MiniMapRound`).
 
