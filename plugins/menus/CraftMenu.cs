@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.1")]
+    [Info("CraftMenu", "rustkibitka", "0.4.2")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -22,8 +22,6 @@ namespace Oxide.Plugins
 
         private const string UiRoot = "FCM.Root";
         private const string UiShield = "FCM.Shield";
-        private const string UiLaunch = "FCM.Launch";
-        private const string UiLaunchInv = "FCM.LaunchInv";
         private const string UiMain = "FCM.Main";
         private const string UiTabs = "FCM.Tabs";
         private const string UiCats = "FCM.Cats";
@@ -272,7 +270,6 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.tab", this, nameof(CmdTab));
             cmd.AddConsoleCommand("craftmenu.toggle", this, nameof(CmdToggle));
             cmd.AddConsoleCommand("craftmenu.open", this, nameof(CmdOpenConsole));
-            cmd.AddConsoleCommand("craftmenu.frominv", this, nameof(CmdFromInv));
         }
 
         private void OnServerInitialized()
@@ -311,8 +308,10 @@ namespace Oxide.Plugins
         private void ArmPlayer(BasePlayer player)
         {
             if (player == null || !player.IsConnected || !CanUseMenu(player)) return;
+            // Clear the old side button if a previous version left it on the HUD.
+            CuiHelper.DestroyUi(player, "FCM.Launch");
+            CuiHelper.DestroyUi(player, "FCM.LaunchInv");
             OpenUi(player);
-            DrawLaunch(player);
             MaybeTip(player);
         }
 
@@ -354,8 +353,6 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             CloseUi(player);
-            CuiHelper.DestroyUi(player, UiLaunch);
-            CuiHelper.DestroyUi(player, UiLaunchInv);
             _look.Remove(player.userID);
             _tipShown.Remove(player.userID);
         }
@@ -365,8 +362,6 @@ namespace Oxide.Plugins
             if (player == null) return;
             CuiHelper.DestroyUi(player, UiRoot);
             CuiHelper.DestroyUi(player, UiShield);
-            CuiHelper.DestroyUi(player, UiLaunch);
-            CuiHelper.DestroyUi(player, UiLaunchInv);
         }
 
         private bool CanUseMenu(BasePlayer player)
@@ -851,18 +846,6 @@ namespace Oxide.Plugins
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p != null && p.IsConnected && CanUseMenu(p))
                     OpenUi(p);
-            });
-        }
-
-        private void CmdFromInv(ConsoleSystem.Arg arg)
-        {
-            BasePlayer player = arg.Player();
-            if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
-            player.EndLooting();
-            player.SendConsoleCommand("inventory.toggle");
-            timer.Once(0.2f, () =>
-            {
-                if (player != null && player.IsConnected) ShowCraftScreen(player);
             });
         }
 
@@ -1674,39 +1657,6 @@ namespace Oxide.Plugins
                 if (wasStill && !still)
                     OpenUi(player);
             }
-        }
-
-        private void DrawLaunch(BasePlayer player)
-        {
-            if (player == null || !player.IsConnected || !CanUseMenu(player)) return;
-            CuiHelper.DestroyUi(player, UiLaunch);
-            CuiHelper.DestroyUi(player, UiLaunchInv);
-            var ui = new CuiElementContainer();
-            AddLaunch(ui, "Hud", UiLaunch, "craftmenu.toggle");
-            AddLaunch(ui, "Inventory", UiLaunchInv, "craftmenu.frominv");
-            CuiHelper.AddUi(player, ui);
-        }
-
-        private void AddLaunch(CuiElementContainer ui, string parent, string name, string command)
-        {
-            ui.Add(new CuiElement
-            {
-                Parent = parent,
-                Name = name,
-                Components =
-                {
-                    new CuiButtonComponent { Color = ColBlue, Command = command },
-                    new CuiRectTransformComponent
-                    {
-                        AnchorMin = "0 0.5",
-                        AnchorMax = "0 0.5",
-                        OffsetMin = "8 -18",
-                        OffsetMax = "96 18"
-                    }
-                }
-            });
-            Label(ui, name, "КРАФТ", 14, FontBold, TextAnchor.MiddleCenter, ColText,
-                new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" });
         }
 
         private void OpenUi(BasePlayer player)
