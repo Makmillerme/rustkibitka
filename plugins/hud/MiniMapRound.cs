@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.4.1")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.4.2")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -116,7 +116,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
         [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
         [JsonProperty("Open button size")] public int OpenSize = 30;
-        [JsonProperty("UI layer (Hud sits under menus and the inventory, Overlay covers them)")] public string Layer = "Hud";
+        [JsonProperty("UI layer (Hud under the inventory, Hud.Menu over the inventory but under plugin menus, Overlay over everything)")] public string Layer = "Hud.Menu";
         [JsonProperty("Map note icon height")] public int NoteIcon = 16;
         [JsonProperty("Death marker icon height")] public int DeathIcon = 22;
     }
@@ -142,7 +142,7 @@ public class MiniMapRound : RustPlugin
         if (_config.MarkRefresh < 0.1f) _config.MarkRefresh = 0.1f;
         if (_config.OpenSize < 28) _config.OpenSize = 28;
         if (_config.OpenSize > 96) _config.OpenSize = 96;
-        if (string.IsNullOrWhiteSpace(_config.Layer)) _config.Layer = "Hud";
+        if (string.IsNullOrWhiteSpace(_config.Layer)) _config.Layer = "Hud.Menu";
         if (_config.NoteIcon < 8) _config.NoteIcon = 8;
         if (_config.NoteIcon > 48) _config.NoteIcon = 48;
         if (_config.DeathIcon < 8) _config.DeathIcon = 8;
