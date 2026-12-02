@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Creative", "Hazyava", "1.1.0")]
+    [Info("Adm Creative", "Hazyava", "1.2.0")]
     [Description("Creative mode, free craft/build while AdmTool /at ON")]
     public class AdmCreative : RustPlugin
     {
@@ -24,7 +24,7 @@ namespace Oxide.Plugins
             // DANGER: true sets Rust CreativeMode flag -> items cannot be held in hand. Keep false.
             public bool CreativeModeFlag = false;
             public bool AdminAlwaysFreeCraft = true;
-            public bool AdminBuildMaterialPack = false;
+            public bool AdminBuildMaterialPack = true;
             public int AdminWood = 100000;
             public int AdminStones = 100000;
             public int AdminMetalFrags = 100000;
@@ -81,6 +81,20 @@ namespace Oxide.Plugins
 
             if (!_config.CreativeModeFlag && _config.AdminBuildMaterialPack)
                 TopUpAdminBuildMaterials(player);
+        }
+
+        /// <summary>API via Plugin.Call from CraftMenu / AdmPanel. Session + free craft, or admin always-free.</summary>
+        private bool IsFreeCraft(ulong userId)
+        {
+            BasePlayer player = BasePlayer.FindByID(userId);
+            return ShouldFreeCraft(player);
+        }
+
+        /// <summary>API via Plugin.Call from CraftMenu / AdmPanel.</summary>
+        private bool IsFreeBuild(ulong userId)
+        {
+            BasePlayer player = BasePlayer.FindByID(userId);
+            return ShouldFreeBuild(player);
         }
 
         /// <summary>API via Plugin.Call from AdmTool.</summary>
