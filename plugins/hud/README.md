@@ -38,7 +38,8 @@
 | Що | Де лежить |
 |----|-----------|
 | Код | `MiniMapRound.cs`. Organizer копіює його в `carbon/plugins/`. |
-| Картинки | `data/MiniMapRound/` (`mask.png`, `ring.png` 701x808, `open.png` 256x256, `player.png`). Organizer копіює їх у `carbon/data/MiniMapRound/`. `player.png` використовується лише якщо стрілка вимкнена, `mask.png` це маска кола й основа круглих міток. |
+| Картинки (runtime) | `data/MiniMapRound/` (`mask.png`, `ring.png` 701x808, `open.png` 256x256, `player.png`). Organizer копіює їх у `carbon/data/MiniMapRound/`. `player.png` використовується лише якщо стрілка вимкнена, `mask.png` це маска кола й основа круглих міток. |
+| Джерельний арт | `art/MiniMapRound/`: повнорозмірні PNG для правок (`Іржава мінімапа з чотирма кнопками.png`, `Кругла кнопка мінікарти з компасом.png`). У git, на сервер не копіюється. Після зміни знову зменшити і покласти в `data/MiniMapRound/ring.png` та `open.png`. |
 | Конфіг | `carbon/configs/MiniMapRound.json`, створюється при першому завантаженні. |
 
 Геометрія `ring.png` (отвір для карти 550 px, чотири комірки) зашита константами на початку `MiniMapRound.cs`. Якщо міняти арт, їх треба перевимірювати.
