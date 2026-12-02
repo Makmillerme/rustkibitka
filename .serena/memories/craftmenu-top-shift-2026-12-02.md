@@ -1,2 +1,2 @@
-# 2026-12-02 CraftMenu lowered
-- plugins/menus/CraftMenu.cs: const TopShift = 54f. UiMain offsets y -244/310 -> minus TopShift; DrawTabs (inventory/craft buttons) 324/364 -> minus TopShift. Result: tab buttons' top edge at 50 ref px from the top = same as AdmPanel card top (CardH 620 centered in 720). Frame bottom ends ~54 px above the screen bottom. Not verified visually in game.
+# 2026-12-02 CraftMenu lowered (corrected)
+- plugins/menus/CraftMenu.cs: const TopShift = 10f (first attempt 54f was too low per user). UiMain offsets y -244/310 and DrawTabs 324/364 minus TopShift. Tab buttons' top edge is now 6 ref px from the screen top = same as the 6 px gap between buttons and the frame (originally -4 px, clipped by the screen edge). Not verified visually.

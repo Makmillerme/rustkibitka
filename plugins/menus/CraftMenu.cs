@@ -36,8 +36,9 @@ namespace Oxide.Plugins
         // Reference pixels (CUI canvas is 1280x720); all rects are measured from the top-left of their parent.
         private const float MainW = 1126f;
         private const float MainH = 554f;
-        // Whole menu (tab buttons + frame) is lowered by this much so its top edge sits where the admin panel's does (50 px from the top).
-        private const float TopShift = 54f;
+        // Whole menu (tab buttons + frame) is lowered by this much: the buttons' top edge ends up 6 px from the screen top,
+        // the same gap as between the tab buttons and the frame (original position was -4 px, i.e. clipped).
+        private const float TopShift = 10f;
         private const float LeftW = 562f;
         private const float RightX = 568f;
         private const float RightW = 558f;
