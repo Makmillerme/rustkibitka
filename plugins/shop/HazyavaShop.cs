@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Shop", "Hazyava", "1.2.1")]
+    [Info("Hazyava Shop", "Hazyava", "1.2.2")]
     [Description("Outpost shop Hazyava — gear for Kryzhka Hazyavy (glue skin).")]
     public class HazyavaShop : RustPlugin
     {
@@ -40,11 +40,12 @@ namespace Oxide.Plugins
             public bool Enabled = true;
             /// <summary>UI title. English works best — NPC Components prefab ignores UA shopName and uses translationToken.</summary>
             public string ShopName = "Hazyava";
-            public float PosX = 55.81f;
-            public float PosY = 30.98f;
-            public float PosZ = 623.19f;
+            // Outpost Extra/Farming slot (seed 12345 / size 3500). Old (55/31/623) was open field.
+            public float PosX = 738.68f;
+            public float PosY = 25.67f;
+            public float PosZ = 479.22f;
             /// <summary>Outpost Extra/Farming row facing.</summary>
-            public float Yaw = 150.66f;
+            public float Yaw = 225f;
             /// <summary>Lift after ground hit so feet sit on asphalt (not buried / not floating).</summary>
             public float GroundYOffset = 0.02f;
             public List<Offer> Offers = DefaultOffers();
