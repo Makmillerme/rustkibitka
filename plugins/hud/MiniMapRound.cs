@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.2.0")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.3.0")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -30,20 +30,27 @@ public class MiniMapRound : RustPlugin
     private const string BtnIn = "RoundIn";
     private const string BtnOut = "RoundOut";
     private const string BtnNames = "RoundNames";
+    private const string BtnClose = "RoundClose";
+    private const string OpenName = "RoundOpen";
+    private const string HiddenFile = "MiniMapRound_hidden";
     private const string DimName = "RoundDim";
     private const string SpotsLayer = "RoundSpots";
     private const string MarksLayer = "RoundMarks";
     private const string MarkPrefix = "RMk_";
     private const int Res = 512;
 
-    // ring.png geometry in texture pixels (701 x 808). The hole is where the map shows, the slots are the four round wells at the bottom.
-    private const float HoleD = 550f;
-    private const float HoleX = 344.7f;
-    private const float HoleY = 347.7f;
-    private const float SlotX0 = 223.2f;
-    private const float SlotStep = 83.7f;
+    // ring.png geometry in texture pixels (701 x 808). The hole is where the map shows, the slots are the four round wells at the bottom,
+    // the close well sits on the rim at the top right.
+    private const float HoleD = 548f;
+    private const float HoleX = 345f;
+    private const float HoleY = 347.4f;
+    private const float SlotX0 = 222.4f;
+    private const float SlotStep = 84f;
     private const float SlotY = 714.6f;
     private const float SlotHit = 68f;
+    private const float CloseX = 576.1f;
+    private const float CloseY = 102.6f;
+    private const float CloseHit = 46f;
     private const float RingW = 701f;
     private const float RingH = 808f;
     // The map window is slightly larger than the hole, so no gap shows under the inner edge of the ring.
@@ -108,6 +115,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Show team members")] public bool ShowTeam = true;
         [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
         [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
+        [JsonProperty("Open button size")] public int OpenSize = 46;
     }
 
     protected override void LoadDefaultConfig() => _config = new ConfigData();
@@ -129,6 +137,8 @@ public class MiniMapRound : RustPlugin
         if (_config.Shift < 0) _config.Shift = 0;
         if (_config.Refresh < 0.016f) _config.Refresh = 0.016f;
         if (_config.MarkRefresh < 0.1f) _config.MarkRefresh = 0.1f;
+        if (_config.OpenSize < 28) _config.OpenSize = 28;
+        if (_config.OpenSize > 96) _config.OpenSize = 96;
         if (_config.Resolution < 1024) _config.Resolution = 1024;
         if (_config.Resolution > 4096) _config.Resolution = 4096;
         if (_config.MaxKb < 200) _config.MaxKb = 200;
@@ -147,6 +157,54 @@ public class MiniMapRound : RustPlugin
         cmd.AddConsoleCommand("roundmap.zoomout", this, nameof(ConOut));
         cmd.AddConsoleCommand("roundmap.names", this, nameof(ConNames));
         cmd.AddConsoleCommand("roundmap.marks", this, nameof(ConMarks));
+        cmd.AddConsoleCommand("roundmap.hide", this, nameof(ConHide));
+        cmd.AddConsoleCommand("roundmap.open", this, nameof(ConOpen));
+        LoadHidden();
+    }
+
+    private void ConHide(ConsoleSystem.Arg arg) => Hide(arg.Player());
+
+    private void ConOpen(ConsoleSystem.Arg arg) => Reveal(arg.Player());
+
+    /// <summary>Players who hid the map keep it hidden after a reconnect or a reload; the file only holds their ids.</summary>
+    private void LoadHidden()
+    {
+        try
+        {
+            var saved = Interface.Oxide.DataFileSystem.ReadObject<List<ulong>>(HiddenFile);
+            if (saved != null) foreach (var id in saved) _hidden.Add(id);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+        }
+    }
+
+    private void SaveHidden()
+    {
+        try
+        {
+            Interface.Oxide.DataFileSystem.WriteObject(HiddenFile, new List<ulong>(_hidden));
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+        }
+    }
+
+    private void Hide(BasePlayer player)
+    {
+        if (player == null || !_hidden.Add(player.userID)) return;
+        SaveHidden();
+        Wipe(player);
+        Opener(player);
+    }
+
+    private void Reveal(BasePlayer player)
+    {
+        if (player == null || !_hidden.Remove(player.userID)) return;
+        SaveHidden();
+        Show(player);
     }
 
     private void ConIn(ConsoleSystem.Arg arg) => StepZoom(arg.Player(), 1);
@@ -246,7 +304,6 @@ public class MiniMapRound : RustPlugin
     private void OnPlayerDisconnected(BasePlayer player)
     {
         if (player == null) return;
-        _hidden.Remove(player.userID);
         _noNames.Remove(player.userID);
         _noMarks.Remove(player.userID);
         _zoom.Remove(player.userID);
@@ -267,7 +324,11 @@ public class MiniMapRound : RustPlugin
     {
         if (_timer != null) _timer.Destroy();
         if (_markTimer != null) _markTimer.Destroy();
-        foreach (var player in BasePlayer.activePlayerList) Wipe(player);
+        foreach (var player in BasePlayer.activePlayerList)
+        {
+            Wipe(player);
+            CuiHelper.DestroyUi(player, OpenName);
+        }
     }
     #endregion
 
@@ -284,14 +345,8 @@ public class MiniMapRound : RustPlugin
             if (word == "names") { ToggleNames(player); return; }
             if (word == "marks") { ToggleMarks(player); return; }
         }
-        // Remove doubles as the "was it hidden" test, so the toggle needs one set lookup instead of two.
-        if (_hidden.Remove(player.userID))
-        {
-            Show(player);
-            return;
-        }
-        _hidden.Add(player.userID);
-        Wipe(player);
+        if (_hidden.Contains(player.userID)) Reveal(player);
+        else Hide(player);
     }
     #endregion
 
@@ -520,7 +575,13 @@ public class MiniMapRound : RustPlugin
 
     private void Show(BasePlayer player)
     {
-        if (!_ready || player == null || !player.IsConnected || _hidden.Contains(player.userID)) return;
+        if (!_ready || player == null || !player.IsConnected) return;
+        if (_hidden.Contains(player.userID))
+        {
+            Opener(player);
+            return;
+        }
+        CuiHelper.DestroyUi(player, OpenName);
         Wipe(player);
         var c = new CuiElementContainer();
         var nx = NormX(player);
@@ -737,18 +798,33 @@ public class MiniMapRound : RustPlugin
         });
     }
 
-    /// <summary>The three painted wells are the buttons: + and - for zoom, M for the monument names. They carry no text of their own.
-    /// The fourth well shows the grid square and is not a button.</summary>
-    private void Buttons(CuiElementContainer c, ulong id)
+    private CuiRectTransformComponent CloseRect()
     {
-        Well(c, BtnIn, "roundmap.zoomin", 0);
-        Well(c, BtnOut, "roundmap.zoomout", 1);
-        if (!_config.ShowNames) return;
-        Dim(c, id, false);
-        Well(c, BtnNames, "roundmap.names", 2);
+        var half = CloseHit * Unit() / 2f;
+        var cx = RingLeft() + CloseX * Unit();
+        var cy = RingTop() - CloseY * Unit();
+        return new CuiRectTransformComponent
+        {
+            AnchorMin = "1 1",
+            AnchorMax = "1 1",
+            OffsetMin = F(cx - half) + " " + F(cy - half),
+            OffsetMax = F(cx + half) + " " + F(cy + half)
+        };
     }
 
-    private void Well(CuiElementContainer c, string name, string command, int index)
+    /// <summary>The painted wells are the buttons: + and - for zoom, M for the monument names, and the small one on the rim hides the map.
+    /// They carry no text of their own. The fourth well at the bottom shows the grid square and is not a button.</summary>
+    private void Buttons(CuiElementContainer c, ulong id)
+    {
+        Well(c, BtnIn, "roundmap.zoomin", Slot(0));
+        Well(c, BtnOut, "roundmap.zoomout", Slot(1));
+        Well(c, BtnClose, "roundmap.hide", CloseRect());
+        if (!_config.ShowNames) return;
+        Dim(c, id, false);
+        Well(c, BtnNames, "roundmap.names", Slot(2));
+    }
+
+    private void Well(CuiElementContainer c, string name, string command, CuiRectTransformComponent rect)
     {
         c.Add(new CuiElement
         {
@@ -757,9 +833,52 @@ public class MiniMapRound : RustPlugin
             Components =
             {
                 new CuiButtonComponent { Color = "0 0 0 0", Command = command },
-                Slot(index)
+                rect
             }
         });
+    }
+
+    /// <summary>The round button in the top right corner that brings the map back. Drawn only while the map is hidden.</summary>
+    private void Opener(BasePlayer player)
+    {
+        CuiHelper.DestroyUi(player, OpenName);
+        var size = _config.OpenSize;
+        var edge = Mathf.Max(6, _config.Margin - 8);
+        var min = F(-edge - size) + " " + F(-edge - size);
+        var max = F(-edge) + " " + F(-edge);
+        var c = new CuiElementContainer();
+        string png;
+        if (_art.TryGetValue("open", out png))
+        {
+            c.Add(new CuiElement
+            {
+                Name = OpenName,
+                Parent = "Overlay",
+                Components =
+                {
+                    new CuiRawImageComponent { Png = png, Color = "1 1 1 1" },
+                    new CuiRectTransformComponent { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = min, OffsetMax = max }
+                }
+            });
+        }
+        else
+        {
+            c.Add(new CuiPanel
+            {
+                Image = { Color = "0.45 0.12 0.08 1" },
+                RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = min, OffsetMax = max }
+            }, "Overlay", OpenName);
+        }
+        c.Add(new CuiElement
+        {
+            Parent = OpenName,
+            Components =
+            {
+                new CuiButtonComponent { Color = "0 0 0 0", Command = "roundmap.open" },
+                new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+            }
+        });
+        CuiHelper.AddUi(player, c);
     }
 
     /// <summary>A dark disc over the M well while the monument names are off. It is always there and only its colour changes, so a toggle does not blink.</summary>
@@ -912,6 +1031,7 @@ public class MiniMapRound : RustPlugin
         var folder = Path.Combine(Interface.Oxide.DataDirectory, "MiniMapRound");
         Keep("mask", Path.Combine(folder, "mask.png"));
         Keep("ring", Path.Combine(folder, "ring.png"));
+        Keep("open", Path.Combine(folder, "open.png"));
         Keep("mark", Path.Combine(folder, "player.png"));
     }
 
@@ -1031,6 +1151,7 @@ public class MiniMapRound : RustPlugin
         CuiHelper.DestroyUi(player, BtnIn);
         CuiHelper.DestroyUi(player, BtnOut);
         CuiHelper.DestroyUi(player, BtnNames);
+        CuiHelper.DestroyUi(player, BtnClose);
         CuiHelper.DestroyUi(player, DimName);
     }
     #endregion
