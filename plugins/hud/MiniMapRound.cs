@@ -79,6 +79,7 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Refresh seconds")] public float Refresh = 1f;
         [JsonProperty("Use the vanilla map render")] public bool Vanilla = true;
         [JsonProperty("Map texture resolution")] public int Resolution = 2048;
+        [JsonProperty("Max map image size KB")] public int MaxKb = 1200;
         [JsonProperty("Default zoom step (0 whole map, 4 closest)")] public int DefaultZoom = 2;
         [JsonProperty("Show heading arrow")] public bool HeadingArrow = true;
         [JsonProperty("Show monument names")] public bool ShowNames = true;
@@ -104,6 +105,8 @@ public class MiniMapRound : RustPlugin
         if (_config.Refresh < 0.5f) _config.Refresh = 0.5f;
         if (_config.Resolution < 1024) _config.Resolution = 1024;
         if (_config.Resolution > 4096) _config.Resolution = 4096;
+        if (_config.MaxKb < 200) _config.MaxKb = 200;
+        if (_config.MaxKb > 3000) _config.MaxKb = 3000;
         if (_config.DefaultZoom < 0) _config.DefaultZoom = 0;
         if (_config.DefaultZoom > LastZoom) _config.DefaultZoom = LastZoom;
     }
@@ -268,23 +271,36 @@ public class MiniMapRound : RustPlugin
         _timer = timer.Every(_config.Refresh, Refresh);
     }
 
-    /// <summary>The same picture the in-game map is drawn from: terrain, roads, rivers, shore. No ocean margin, so it covers exactly the world.</summary>
+    /// <summary>The same picture the in-game map is drawn from: terrain, roads, rivers, shore. No ocean margin, so it covers exactly the world.
+    /// A client reads a stored file as one network message, a multi-megabyte PNG makes it disconnect on join, so the picture is a JPEG
+    /// and is re-rendered smaller until it fits under the size limit.</summary>
     private byte[] RenderVanilla()
     {
         try
         {
             int width, height;
             Color background;
-            var scale = _config.Resolution / TerrainMeta.Size.x;
-            var data = MapImageRenderer.Render(out width, out height, out background, scale, false, false, 0);
-            if (data == null || data.Length < 1000)
+            var resolution = (float)_config.Resolution;
+            var limit = _config.MaxKb * 1024;
+            byte[] data = null;
+            for (var attempt = 0; attempt < 6; attempt++)
             {
-                PrintWarning("The vanilla map render returned nothing, using the simple map.");
-                return null;
+                var scale = resolution / TerrainMeta.Size.x;
+                data = MapImageRenderer.Render(out width, out height, out background, scale, true, false, 0);
+                if (data == null || data.Length < 1000)
+                {
+                    PrintWarning("The vanilla map render returned nothing, using the simple map.");
+                    return null;
+                }
+                var culture = CultureInfo.InvariantCulture;
+                _sea = background.r.ToString("0.###", culture) + " " + background.g.ToString("0.###", culture) + " " + background.b.ToString("0.###", culture) + " 1";
+                if (data.Length <= limit) return data;
+                Puts("Map image at " + width + " px is " + (data.Length / 1024) + " KB, over the " + _config.MaxKb + " KB limit, rendering smaller.");
+                resolution *= 0.75f;
+                if (resolution < 512f) break;
             }
-            var culture = CultureInfo.InvariantCulture;
-            _sea = background.r.ToString("0.###", culture) + " " + background.g.ToString("0.###", culture) + " " + background.b.ToString("0.###", culture) + " 1";
-            return data;
+            PrintWarning("The vanilla map image stays over the size limit, using the simple map.");
+            return null;
         }
         catch (Exception ex)
         {
