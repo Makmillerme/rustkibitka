@@ -6,7 +6,8 @@ Carbon вантажить лише **плоский** `carbon/plugins/*.cs`. У 
 
 1. Поклади `.cs` у відповідну папку (`admin/custom`, `menus`, `items`, …).
 2. Додай ім’я файлу в [`manifest.json`](manifest.json) у потрібну категорію.
-3. Запусти з кореня репо:
+3. Картинки плагіна клади в `plugins/<категорія>/data/<Ім'яПлагіна>/`. Organizer копіює цей `data/` у `carbon/data/`.
+4. Запусти з кореня репо:
 
 ```powershell
 .\deploy\plugin-organizer.ps1

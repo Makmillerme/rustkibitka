@@ -58,6 +58,22 @@ if ((${#missing[@]} > 0)); then
   exit 1
 fi
 
+DATA_ROOT="$(dirname "${DEST}")/data"
+data_copied=0
+for line in "${ENTRIES[@]+"${ENTRIES[@]}"}"; do
+  [[ -z "${line}" ]] && continue
+  cat="${line%%$'\t'*}"
+  data_src="${PLUGINS_ROOT}/${cat}/data"
+  [[ -d "${data_src}" ]] || continue
+  while IFS= read -r -d '' f; do
+    rel="${f#${data_src}/}"
+    mkdir -p "${DATA_ROOT}/$(dirname "${rel}")"
+    cp -f "${f}" "${DATA_ROOT}/${rel}"
+    echo "OK  data/${rel}"
+    data_copied=$((data_copied + 1))
+  done < <(find "${data_src}" -type f -print0)
+done
+
 orphans=()
 while IFS= read -r -d '' f; do
   rel="${f#${PLUGINS_ROOT}/}"
@@ -75,4 +91,4 @@ if ((${#orphans[@]} > 0)); then
   printf '  %s\n' "${orphans[@]}" >&2
 fi
 
-echo "Plugin Organizer: ${copied} file(s) -> ${DEST}"
+echo "Plugin Organizer: ${copied} plugin file(s) -> ${DEST}; ${data_copied} data file(s) -> ${DATA_ROOT}"

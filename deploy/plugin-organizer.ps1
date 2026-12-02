@@ -62,6 +62,29 @@ foreach ($prop in $manifest.categories.PSObject.Properties) {
     }
 }
 
+# Plugin data: plugins/<category>/data/** -> carbon/data/** (sibling of the plugins dir).
+$dataRoot = Join-Path (Split-Path -Parent $Dest) 'data'
+$dataCopied = 0
+foreach ($prop in $manifest.categories.PSObject.Properties) {
+    $dataSrc = Join-Path $pluginsRoot (Join-Path $prop.Name 'data')
+    if (-not (Test-Path -LiteralPath $dataSrc)) { continue }
+    Get-ChildItem -LiteralPath $dataSrc -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($dataSrc.Length).TrimStart('\', '/')
+        $dstFile = Join-Path $dataRoot $rel
+        if ($DryRun) {
+            Write-Host "[dry] data/$rel -> $dstFile"
+        } else {
+            $dstDir = Split-Path -Parent $dstFile
+            if (-not (Test-Path -LiteralPath $dstDir)) {
+                New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
+            }
+            Copy-Item -LiteralPath $_.FullName -Destination $dstFile -Force
+            Write-Host "OK  data/$rel"
+        }
+        $script:dataCopied++
+    }
+}
+
 # Orphans on disk (tracked .cs under plugins/ not listed in manifest)
 $orphans = @()
 Get-ChildItem -Path $pluginsRoot -Recurse -Filter '*.cs' -File | ForEach-Object {
@@ -80,4 +103,4 @@ if ($orphans.Count -gt 0) {
     Write-Warning ("Orphan .cs not in manifest:`n  " + ($orphans -join "`n  "))
 }
 
-Write-Host "Plugin Organizer: $copied file(s) -> $Dest"
+Write-Host "Plugin Organizer: $copied plugin file(s) -> $Dest; $dataCopied data file(s) -> $dataRoot"

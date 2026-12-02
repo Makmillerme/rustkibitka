@@ -22,6 +22,9 @@
     "menus": [
       "CraftMenu.cs"
     ],
+    "hud": [
+      "MiniMapRound.cs"
+    ],
     "items": [
       "GoldNugget.cs",
       "Saltpeter.cs",

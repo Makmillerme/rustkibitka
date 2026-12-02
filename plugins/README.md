@@ -10,6 +10,7 @@ plugins/
   admin/custom/             # наші адмін-тулзи
   admin/foss/               # FOSS admin stack
   menus/                    # CUI меню
+  hud/                      # HUD (мінікарта та інше поверх гри)
   items/                    # предмети / скіни
   recipes/                  # рецепти / BP
   shop/                     # магазини
@@ -64,6 +65,7 @@ VPS: `vps-update.sh` викликає `deploy/plugin-organizer.sh`.
 | Plugin | Folder | Role |
 |--------|--------|------|
 | `CraftMenu` | menus | `/craft` CUI |
+| `MiniMapRound` | hud | кругла мінікарта, `/roundmap` (MixMods 1.0.8) |
 | `GoldNugget` | items | золотий самородок |
 | `Saltpeter` | items | селітра / порох у craft |
 | `HazyavaBottle` | items | пляшка Газяви + лут |

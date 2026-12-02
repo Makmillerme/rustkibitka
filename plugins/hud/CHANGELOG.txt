@@ -1,0 +1,12 @@
+MiniMap Round — Changelog
+
+v1.0.8
+
+Works on the November Rust update.
+
+v1.0.7
+
+Faster, lighter and more reliable under load; nothing changes for an existing config.
+
+v1.0.6
+First release.

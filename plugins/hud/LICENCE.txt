@@ -1,0 +1,20 @@
+MiniMap Round licence
+
+Copyright (c) 2026 MixMods (mixapps.store)
+
+You may:
+  - run this plugin on any Rust server you operate, for free, with no limit on servers or players
+  - change it for your own servers
+  - keep it after this plugin changes or stops being published
+
+You may not:
+  - sell this plugin, changed or unchanged, or charge for access to it
+  - upload or mirror it on any marketplace, download site or listing board other than
+    directory.mixapps.store, or bundle it into a product that is sold
+  - remove this notice or the MixMods name from the file
+
+Support and donations are optional and never a condition of use: discord.gg/MZCdmvFrQ
+
+This plugin is provided as it is, without warranty of any kind. MixMods is not liable for
+any loss, damage or downtime that results from using it. Rust is a trademark of Facepunch
+Studios; this plugin is fan-made and not affiliated with Facepunch.
