@@ -65,7 +65,7 @@ VPS: `vps-update.sh` викликає `deploy/plugin-organizer.sh`.
 | Plugin | Folder | Role |
 |--------|--------|------|
 | `CraftMenu` | menus | `/craft` CUI |
-| `MiniMapRound` | hud | кругла мінікарта, `/roundmap` (MixMods 1.0.8) |
+| `MiniMapRound` | hud | кругла мінікарта з картою гри, стрілкою і назвами, `/roundmap` (MixMods, змінений) |
 | `GoldNugget` | items | золотий самородок |
 | `Saltpeter` | items | селітра / порох у craft |
 | `HazyavaBottle` | items | пляшка Газяви + лут |
