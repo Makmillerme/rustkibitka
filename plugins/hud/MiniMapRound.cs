@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.1.0")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.2.0")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -27,11 +27,28 @@ public class MiniMapRound : RustPlugin
     private const string GridName = "RoundGrid";
     private const string Window = "RoundWindow";
     private const string RingName = "RoundRing";
-    private const string NamesBtn = "RoundNames";
+    private const string BtnIn = "RoundIn";
+    private const string BtnOut = "RoundOut";
+    private const string BtnNames = "RoundNames";
+    private const string DimName = "RoundDim";
+    private const string SpotsLayer = "RoundSpots";
+    private const string MarksLayer = "RoundMarks";
+    private const string MarkPrefix = "RMk_";
     private const int Res = 512;
-    private const int Pad = 14;
-    private const int Key = 18;
-    private const int Base = 140;
+
+    // ring.png geometry in texture pixels (701 x 808). The hole is where the map shows, the slots are the four round wells at the bottom.
+    private const float HoleD = 550f;
+    private const float HoleX = 344.7f;
+    private const float HoleY = 347.7f;
+    private const float SlotX0 = 223.2f;
+    private const float SlotStep = 83.7f;
+    private const float SlotY = 714.6f;
+    private const float SlotHit = 68f;
+    private const float RingW = 701f;
+    private const float RingH = 808f;
+    // The map window is slightly larger than the hole, so no gap shows under the inner edge of the ring.
+    private const float Overlap = 4f;
+    private const string BoldFont = "robotocondensed-bold.ttf";
     private const int LastZoom = 4;
     private const int NamesFromStep = 2;
     private const int Ocean = 128;
@@ -47,6 +64,9 @@ public class MiniMapRound : RustPlugin
     private ConfigData _config;
     private readonly HashSet<ulong> _hidden = new HashSet<ulong>();
     private readonly HashSet<ulong> _noNames = new HashSet<ulong>();
+    private readonly HashSet<ulong> _noMarks = new HashSet<ulong>();
+    private readonly HashSet<ulong> _spotsOn = new HashSet<ulong>();
+    private readonly Dictionary<ulong, Dictionary<string, string>> _marks = new Dictionary<ulong, Dictionary<string, string>>();
     private readonly Dictionary<ulong, int> _zoom = new Dictionary<ulong, int>();
     private readonly Dictionary<ulong, string> _view = new Dictionary<ulong, string>();
     private readonly Dictionary<ulong, string> _pin = new Dictionary<ulong, string>();
@@ -56,6 +76,7 @@ public class MiniMapRound : RustPlugin
     private readonly List<Spot> _spots = new List<Spot>();
     private readonly string[] _arrows = new string[16];
     private Timer _timer;
+    private Timer _markTimer;
     private string _png = "";
     private string _sea = DefaultSea;
     private bool _ready;
@@ -83,6 +104,10 @@ public class MiniMapRound : RustPlugin
         [JsonProperty("Default zoom step (0 whole map, 4 closest)")] public int DefaultZoom = 2;
         [JsonProperty("Show heading arrow")] public bool HeadingArrow = true;
         [JsonProperty("Show monument names")] public bool ShowNames = true;
+        [JsonProperty("Show map notes (pins and death marker)")] public bool ShowNotes = true;
+        [JsonProperty("Show team members")] public bool ShowTeam = true;
+        [JsonProperty("Show world events (cargo ship, helicopters, crates, vendor)")] public bool ShowEvents = true;
+        [JsonProperty("Marks refresh seconds")] public float MarkRefresh = 0.5f;
     }
 
     protected override void LoadDefaultConfig() => _config = new ConfigData();
@@ -103,6 +128,7 @@ public class MiniMapRound : RustPlugin
         if (_config.Margin < 0) _config.Margin = 0;
         if (_config.Shift < 0) _config.Shift = 0;
         if (_config.Refresh < 0.016f) _config.Refresh = 0.016f;
+        if (_config.MarkRefresh < 0.1f) _config.MarkRefresh = 0.1f;
         if (_config.Resolution < 1024) _config.Resolution = 1024;
         if (_config.Resolution > 4096) _config.Resolution = 4096;
         if (_config.MaxKb < 200) _config.MaxKb = 200;
@@ -120,6 +146,7 @@ public class MiniMapRound : RustPlugin
         cmd.AddConsoleCommand("roundmap.zoomin", this, nameof(ConIn));
         cmd.AddConsoleCommand("roundmap.zoomout", this, nameof(ConOut));
         cmd.AddConsoleCommand("roundmap.names", this, nameof(ConNames));
+        cmd.AddConsoleCommand("roundmap.marks", this, nameof(ConMarks));
     }
 
     private void ConIn(ConsoleSystem.Arg arg) => StepZoom(arg.Player(), 1);
@@ -128,15 +155,25 @@ public class MiniMapRound : RustPlugin
 
     private void ConNames(ConsoleSystem.Arg arg) => ToggleNames(arg.Player());
 
+    private void ConMarks(ConsoleSystem.Arg arg) => ToggleMarks(arg.Player());
+
     private void ToggleNames(BasePlayer player)
     {
         if (player == null) return;
         if (!_noNames.Remove(player.userID)) _noNames.Add(player.userID);
         var id = player.userID;
+        NextTick(() => Later(id));
+    }
+
+    private void ToggleMarks(BasePlayer player)
+    {
+        if (player == null) return;
+        if (!_noMarks.Remove(player.userID)) _noMarks.Add(player.userID);
+        var id = player.userID;
         NextTick(() =>
         {
             var p = BasePlayer.FindByID(id);
-            if (p != null && p.IsConnected) Show(p);
+            if (Live(p)) SyncMarks(p, CollectWorld());
         });
     }
 
@@ -159,18 +196,21 @@ public class MiniMapRound : RustPlugin
         Aim(player);
     }
 
+    /// <summary>Zoom or names change. Nothing is destroyed except the monument names layer when it has to go: the map, the arrow and the
+    /// marks are updated in place, so the picture does not blink.</summary>
     private void Aim(BasePlayer player)
     {
+        var id = player.userID;
         var nx = NormX(player);
         var ny = NormZ(player);
-        var zoom = ZoomAt(player.userID);
-        _view.Remove(player.userID);
+        var zoom = ZoomAt(id);
+        _view.Remove(id);
         var c = new CuiElementContainer();
-        Follow(c, player, nx, ny, zoom, false);
-        CuiHelper.DestroyUi(player, Dot);
-        CuiHelper.DestroyUi(player, GridName);
-        Place(c, nx, ny, zoom, player);
+        Follow(c, player, nx, ny, zoom);
+        Token(c, OnWindow(nx, zoom), OnWindow(ny, zoom), player, true);
+        Dim(c, id, true);
         Seed(player, nx, ny, zoom);
+        SyncSpots(c, player);
         CuiHelper.AddUi(player, c);
     }
 
@@ -194,9 +234,8 @@ public class MiniMapRound : RustPlugin
         return span;
     }
 
-    private float Scale() => _config.Size / (float)Base;
-
-    private int Px(float value) => Mathf.RoundToInt(value * Scale());
+    /// <summary>Screen pixels per ring.png pixel: the hole of the art is the map window minus a small overlap.</summary>
+    private float Unit() => (_config.Size - Overlap) / HoleD;
     #endregion
 
     #region Hooks
@@ -209,6 +248,7 @@ public class MiniMapRound : RustPlugin
         if (player == null) return;
         _hidden.Remove(player.userID);
         _noNames.Remove(player.userID);
+        _noMarks.Remove(player.userID);
         _zoom.Remove(player.userID);
         Forget(player.userID);
     }
@@ -216,6 +256,8 @@ public class MiniMapRound : RustPlugin
     private void Forget(ulong id)
     {
         _shown.Remove(id);
+        _spotsOn.Remove(id);
+        _marks.Remove(id);
         _view.Remove(id);
         _pin.Remove(id);
         _grid.Remove(id);
@@ -224,6 +266,7 @@ public class MiniMapRound : RustPlugin
     private void Unload()
     {
         if (_timer != null) _timer.Destroy();
+        if (_markTimer != null) _markTimer.Destroy();
         foreach (var player in BasePlayer.activePlayerList) Wipe(player);
     }
     #endregion
@@ -239,6 +282,7 @@ public class MiniMapRound : RustPlugin
             if (word == "+" || word == "in") { StepZoom(player, 1); return; }
             if (word == "-" || word == "out") { StepZoom(player, -1); return; }
             if (word == "names") { ToggleNames(player); return; }
+            if (word == "marks") { ToggleMarks(player); return; }
         }
         // Remove doubles as the "was it hidden" test, so the toggle needs one set lookup instead of two.
         if (_hidden.Remove(player.userID))
@@ -269,6 +313,8 @@ public class MiniMapRound : RustPlugin
         foreach (var player in BasePlayer.activePlayerList) Show(player);
         if (_timer != null) _timer.Destroy();
         _timer = timer.Every(_config.Refresh, Refresh);
+        if (_markTimer != null) _markTimer.Destroy();
+        _markTimer = timer.Every(_config.MarkRefresh, RefreshMarks);
     }
 
     /// <summary>The same picture the in-game map is drawn from: terrain, roads, rivers, shore. No ocean margin, so it covers exactly the world.
@@ -497,6 +543,31 @@ public class MiniMapRound : RustPlugin
         return -_config.Margin - _config.Size;
     }
 
+    private static string F(float value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private float RingLeft() => Left() + _config.Size / 2f - HoleX * Unit();
+
+    private float RingTop() => -_config.Margin - _config.Size / 2f + HoleY * Unit();
+
+    private float SlotCx(int index) => RingLeft() + (SlotX0 + SlotStep * index) * Unit();
+
+    private float SlotCy() => RingTop() - SlotY * Unit();
+
+    /// <summary>Rect of one of the four round wells at the bottom of the ring, anchored to the top right corner of the screen.</summary>
+    private CuiRectTransformComponent Slot(int index, float extraX = 0f)
+    {
+        var half = SlotHit * Unit() / 2f;
+        var cx = SlotCx(index);
+        var cy = SlotCy();
+        return new CuiRectTransformComponent
+        {
+            AnchorMin = "1 1",
+            AnchorMax = "1 1",
+            OffsetMin = F(cx - half - extraX) + " " + F(cy - half),
+            OffsetMax = F(cx + half + extraX) + " " + F(cy + half)
+        };
+    }
+
     private void Frame(CuiElementContainer c, BasePlayer player, float nx, float ny, float zoom)
     {
         var size = _config.Size;
@@ -515,7 +586,22 @@ public class MiniMapRound : RustPlugin
         Buttons(c, player.userID);
     }
 
-    /// <summary>The map picture, with monument names as its children so they move and clip together with it.</summary>
+    private static CuiElement Layer(string name, string parent)
+    {
+        return new CuiElement
+        {
+            Name = name,
+            Parent = parent,
+            Components =
+            {
+                new CuiImageComponent { Color = "0 0 0 0" },
+                new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+            }
+        };
+    }
+
+    /// <summary>The map picture. Its children are two layers that cover it exactly, one with monument names and one with marks,
+    /// so everything moves and clips together with the picture and a tick only has to move the picture.</summary>
     private void AddMap(CuiElementContainer c, string min, string max, ulong id)
     {
         c.Add(new CuiElement
@@ -528,14 +614,29 @@ public class MiniMapRound : RustPlugin
                 new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = min, OffsetMax = max }
             }
         });
-        if (!_config.ShowNames || ZoomOf(id) < NamesFromStep || _noNames.Contains(id)) return;
+        if (WantSpots(id))
+        {
+            AddSpots(c);
+            _spotsOn.Add(id);
+        }
+        c.Add(Layer(MarksLayer, Map));
+    }
+
+    private bool WantSpots(ulong id)
+    {
+        return _config.ShowNames && _spots.Count > 0 && ZoomOf(id) >= NamesFromStep && !_noNames.Contains(id);
+    }
+
+    private void AddSpots(CuiElementContainer c)
+    {
+        c.Add(Layer(SpotsLayer, Map));
         var culture = CultureInfo.InvariantCulture;
         foreach (var spot in _spots)
         {
             var at = spot.X.ToString("0.####", culture) + " " + spot.Y.ToString("0.####", culture);
             c.Add(new CuiElement
             {
-                Parent = Map,
+                Parent = SpotsLayer,
                 Components =
                 {
                     new CuiImageComponent { Color = "1 1 1 0.9" },
@@ -544,7 +645,7 @@ public class MiniMapRound : RustPlugin
             });
             c.Add(new CuiElement
             {
-                Parent = Map,
+                Parent = SpotsLayer,
                 Components =
                 {
                     new CuiTextComponent { Text = spot.Name, FontSize = 8, Align = TextAnchor.MiddleCenter, Color = "1 1 1 0.95" },
@@ -553,6 +654,27 @@ public class MiniMapRound : RustPlugin
                 }
             });
         }
+    }
+
+    /// <summary>Shows or hides the monument names layer after a zoom or names change. The marks layer has to stay above it,
+    /// so when the names come back the marks layer is built again in the same batch.</summary>
+    private void SyncSpots(CuiElementContainer c, BasePlayer player)
+    {
+        var id = player.userID;
+        var want = WantSpots(id);
+        if (want == _spotsOn.Contains(id)) return;
+        if (!want)
+        {
+            _spotsOn.Remove(id);
+            CuiHelper.DestroyUi(player, SpotsLayer);
+            return;
+        }
+        CuiHelper.DestroyUi(player, MarksLayer);
+        AddSpots(c);
+        _spotsOn.Add(id);
+        c.Add(Layer(MarksLayer, Map));
+        _marks.Remove(id);
+        DiffMarks(c, player, CollectWorld());
     }
 
     private void Disc(CuiElementContainer c)
@@ -599,11 +721,10 @@ public class MiniMapRound : RustPlugin
     {
         string png;
         if (!_art.TryGetValue("ring", out png)) return;
-        var pad = Px(Pad);
-        var top = -_config.Margin + pad;
-        var left = Left() - pad;
-        var bottom = top - (_config.Size + pad + Px(40));
-        var right = left + _config.Size + pad * 2;
+        var left = RingLeft();
+        var top = RingTop();
+        var right = left + RingW * Unit();
+        var bottom = top - RingH * Unit();
         c.Add(new CuiElement
         {
             Name = RingName,
@@ -611,44 +732,51 @@ public class MiniMapRound : RustPlugin
             Components =
             {
                 new CuiRawImageComponent { Png = png, Color = "1 1 1 1" },
-                new CuiRectTransformComponent { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = left + " " + bottom, OffsetMax = right + " " + top }
+                new CuiRectTransformComponent { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = F(left) + " " + F(bottom), OffsetMax = F(right) + " " + F(top) }
             }
         });
     }
 
-    private int WellTop()
-    {
-        return Bottom() - 1;
-    }
-
-    private int WellLeft(int index)
-    {
-        return Left() + Px(27 + 23 * index);
-    }
-
+    /// <summary>The three painted wells are the buttons: + and - for zoom, M for the monument names. They carry no text of their own.
+    /// The fourth well shows the grid square and is not a button.</summary>
     private void Buttons(CuiElementContainer c, ulong id)
     {
-        var key = Px(Key);
-        var top = WellTop();
-        var bottom = top - key;
-        Well(c, "RoundOut", "roundmap.zoomout", "-", WellLeft(0), bottom, WellLeft(0) + key, top, "0.95 0.90 0.80 1");
-        Well(c, "RoundIn", "roundmap.zoomin", "+", WellLeft(2), bottom, WellLeft(2) + key, top, "0.95 0.90 0.80 1");
+        Well(c, BtnIn, "roundmap.zoomin", 0);
+        Well(c, BtnOut, "roundmap.zoomout", 1);
         if (!_config.ShowNames) return;
-        var color = _noNames.Contains(id) ? "0.55 0.52 0.48 0.8" : "0.95 0.90 0.80 1";
-        Well(c, NamesBtn, "roundmap.names", "Aa", WellLeft(3), bottom, WellLeft(3) + key, top, color);
+        Dim(c, id, false);
+        Well(c, BtnNames, "roundmap.names", 2);
     }
 
-    private void Well(CuiElementContainer c, string name, string command, string mark, int left, int bottom, int right, int top, string color)
+    private void Well(CuiElementContainer c, string name, string command, int index)
     {
-        var min = left + " " + bottom;
-        var max = right + " " + top;
-        var font = mark.Length > 1 ? 9 : 12;
-        c.Add(new CuiButton
+        c.Add(new CuiElement
         {
-            Button = { Color = "0 0 0 0", Command = command },
-            RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = min, OffsetMax = max },
-            Text = { Text = mark, FontSize = font, Align = TextAnchor.MiddleCenter, Color = color }
-        }, "Overlay", name);
+            Name = name,
+            Parent = "Overlay",
+            Components =
+            {
+                new CuiButtonComponent { Color = "0 0 0 0", Command = command },
+                Slot(index)
+            }
+        });
+    }
+
+    /// <summary>A dark disc over the M well while the monument names are off. It is always there and only its colour changes, so a toggle does not blink.</summary>
+    private void Dim(CuiElementContainer c, ulong id, bool update)
+    {
+        if (!_config.ShowNames) return;
+        var color = _noNames.Contains(id) ? "0.03 0.02 0.01 0.66" : "0 0 0 0";
+        string mask;
+        ICuiComponent look = _art.TryGetValue("mask", out mask)
+            ? (ICuiComponent)new CuiRawImageComponent { Png = mask, Color = color }
+            : new CuiImageComponent { Color = color };
+        if (update)
+        {
+            c.Add(new CuiElement { Name = DimName, Update = true, Components = { look } });
+            return;
+        }
+        c.Add(new CuiElement { Name = DimName, Parent = "Overlay", Components = { look, Slot(2) } });
     }
 
     private void Place(CuiElementContainer c, float nx, float ny, float zoom, BasePlayer player)
@@ -707,32 +835,38 @@ public class MiniMapRound : RustPlugin
         });
     }
 
+    private CuiTextComponent GridText(string where)
+    {
+        return new CuiTextComponent
+        {
+            Text = where,
+            FontSize = Mathf.Max(8, Mathf.RoundToInt(_config.Size * 0.058f)),
+            Align = TextAnchor.MiddleCenter,
+            Color = "0.97 0.89 0.72 1",
+            Font = BoldFont
+        };
+    }
+
+    /// <summary>The grid square of the player, bold and centred in the fourth well. The rect is wider than the well so a long name does not wrap.</summary>
     private void GridAt(CuiElementContainer c, BasePlayer player, bool update = false)
     {
-        var key = Px(Key);
-        var top = WellTop();
-        var bottom = top - key;
-        var left = WellLeft(1);
-        var right = left + key;
         var where = MapHelper.PositionToString(player.transform.position);
         if (update)
         {
-            c.Add(new CuiElement
-            {
-                Name = GridName,
-                Update = true,
-                Components =
-                {
-                    new CuiTextComponent { Text = where, FontSize = 9, Align = TextAnchor.MiddleCenter, Color = "0.96 0.91 0.82 1" }
-                }
-            });
+            c.Add(new CuiElement { Name = GridName, Update = true, Components = { GridText(where) } });
             return;
         }
-        c.Add(new CuiLabel
+        c.Add(new CuiElement
         {
-            Text = { Text = where, FontSize = 9, Align = TextAnchor.MiddleCenter, Color = "0.96 0.91 0.82 1" },
-            RectTransform = { AnchorMin = "1 1", AnchorMax = "1 1", OffsetMin = left + " " + bottom, OffsetMax = right + " " + top }
-        }, "Overlay", GridName);
+            Name = GridName,
+            Parent = "Overlay",
+            Components =
+            {
+                GridText(where),
+                new CuiOutlineComponent { Color = "0 0 0 0.9", Distance = "0.5 0.5" },
+                Slot(3, 6f)
+            }
+        });
     }
 
     /// <summary>Offset of the map picture centre in window pixels; whole pixels so a slow walk does not resend the map every second.</summary>
@@ -862,9 +996,9 @@ public class MiniMapRound : RustPlugin
         return min + max;
     }
 
-    /// <summary>Moves the map picture under the window. A normal tick only updates its rect transform (no destroy, no flicker, a few bytes);
-    /// after a zoom change the picture is built again because the monument names depend on the zoom step.</summary>
-    private bool Follow(CuiElementContainer c, BasePlayer player, float nx, float ny, float zoom, bool update = true)
+    /// <summary>Moves the map picture under the window. It only updates the rect transform of the existing picture (no destroy, no flicker,
+    /// a few bytes), also after a zoom change, because the names and marks are children layers that follow the picture.</summary>
+    private bool Follow(CuiElementContainer c, BasePlayer player, float nx, float ny, float zoom)
     {
         var key = ViewKey(nx, ny, zoom);
         string prior;
@@ -872,21 +1006,15 @@ public class MiniMapRound : RustPlugin
         _view[player.userID] = key;
         string min, max;
         Sheet(nx, ny, zoom, _config.Size, out min, out max);
-        if (update)
+        c.Add(new CuiElement
         {
-            c.Add(new CuiElement
+            Name = Map,
+            Update = true,
+            Components =
             {
-                Name = Map,
-                Update = true,
-                Components =
-                {
-                    new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = min, OffsetMax = max }
-                }
-            });
-            return true;
-        }
-        CuiHelper.DestroyUi(player, Map);
-        AddMap(c, min, max, player.userID);
+                new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = min, OffsetMax = max }
+            }
+        });
         return true;
     }
 
@@ -900,9 +1028,258 @@ public class MiniMapRound : RustPlugin
         CuiHelper.DestroyUi(player, Root);
         CuiHelper.DestroyUi(player, RingName);
         CuiHelper.DestroyUi(player, GridName);
-        CuiHelper.DestroyUi(player, "RoundIn");
-        CuiHelper.DestroyUi(player, "RoundOut");
-        CuiHelper.DestroyUi(player, NamesBtn);
+        CuiHelper.DestroyUi(player, BtnIn);
+        CuiHelper.DestroyUi(player, BtnOut);
+        CuiHelper.DestroyUi(player, BtnNames);
+        CuiHelper.DestroyUi(player, DimName);
+    }
+    #endregion
+
+    #region Marks
+
+    private class MarkSpec
+    {
+        public string Key;
+        public float X;
+        public float Y;
+        public string Color;
+        public float Radius;
+        public string Label;
+    }
+
+    private static readonly string[] NoteColors =
+    {
+        "0.95 0.30 0.28 1", "0.98 0.62 0.15 1", "0.98 0.88 0.25 1", "0.45 0.85 0.35 1",
+        "0.30 0.78 0.90 1", "0.35 0.50 0.95 1", "0.70 0.45 0.95 1", "0.95 0.50 0.75 1"
+    };
+
+    private void RefreshMarks()
+    {
+        List<MarkSpec> world = null;
+        foreach (var player in BasePlayer.activePlayerList)
+        {
+            if (!Live(player)) continue;
+            if (world == null) world = CollectWorld();
+            SyncMarks(player, world);
+        }
+    }
+
+    private static MarkSpec Spec(string key, float worldX, float worldZ, string color, float radius, string label)
+    {
+        return new MarkSpec
+        {
+            Key = key,
+            X = Mathf.Round(Mathf.Clamp01(worldX / TerrainMeta.Size.x + 0.5f) * 10000f) / 10000f,
+            Y = Mathf.Round(Mathf.Clamp01(worldZ / TerrainMeta.Size.z + 0.5f) * 10000f) / 10000f,
+            Color = color,
+            Radius = radius,
+            Label = label ?? ""
+        };
+    }
+
+    private static string Short(string text, int max)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        text = text.Trim();
+        return text.Length <= max ? text : text.Substring(0, max);
+    }
+
+    private static bool EventStyle(ProtoBuf.AppMarkerType type, out string label, out string color, out float radius)
+    {
+        radius = 3.2f;
+        switch (type)
+        {
+            case ProtoBuf.AppMarkerType.CargoShip: label = "Cargo ship"; color = "0.30 0.68 1 1"; return true;
+            case ProtoBuf.AppMarkerType.CH47: label = "Chinook"; color = "1 0.40 0.30 1"; return true;
+            case ProtoBuf.AppMarkerType.PatrolHelicopter: label = "Helicopter"; color = "1 0.22 0.22 1"; return true;
+            case ProtoBuf.AppMarkerType.Crate: label = "Crate"; color = "1 0.80 0.20 1"; return true;
+            case ProtoBuf.AppMarkerType.TravellingVendor: label = "Vendor"; color = "0.50 1 0.55 1"; return true;
+        }
+        label = "";
+        color = "";
+        return false;
+    }
+
+    /// <summary>Events everybody sees: the same markers the in-game map shows, read once per tick and shared by all players.</summary>
+    private List<MarkSpec> CollectWorld()
+    {
+        var list = new List<MarkSpec>();
+        if (!_config.ShowEvents) return list;
+        var all = MapMarker.serverMapMarkers;
+        if (all == null) return list;
+        for (var i = 0; i < all.Count; i++)
+        {
+            var marker = all[i];
+            if (marker == null || marker.IsDestroyed) continue;
+            string label, color;
+            float radius;
+            if (!EventStyle(marker.appType, out label, out color, out radius)) continue;
+            var pos = marker.transform.position;
+            list.Add(Spec("e" + marker.GetInstanceID(), pos.x, pos.z, color, radius, label));
+        }
+        return list;
+    }
+
+    /// <summary>What only this player sees: own map notes, the death marker, pings and the team.</summary>
+    private void Personal(BasePlayer player, Dictionary<string, MarkSpec> want)
+    {
+        if (_config.ShowNotes)
+        {
+            var state = player.State;
+            if (state != null)
+            {
+                var notes = state.pointsOfInterest;
+                if (notes != null)
+                {
+                    for (var i = 0; i < notes.Count; i++)
+                    {
+                        var note = notes[i];
+                        if (note == null) continue;
+                        var color = NoteColors[Mathf.Abs(note.colourIndex) % NoteColors.Length];
+                        want["n" + i] = Spec("n" + i, note.worldPosition.x, note.worldPosition.z, color, 3.2f, Short(note.label, 18));
+                    }
+                }
+                var death = state.deathMarker;
+                if (death != null) want["death"] = Spec("death", death.worldPosition.x, death.worldPosition.z, "0.95 0.18 0.18 1", 3.4f, "Death");
+                var pings = state.pings;
+                if (pings != null)
+                {
+                    for (var i = 0; i < pings.Count; i++)
+                    {
+                        var ping = pings[i];
+                        if (ping == null) continue;
+                        want["p" + i] = Spec("p" + i, ping.worldPosition.x, ping.worldPosition.z, "1 1 1 1", 2.8f, "");
+                    }
+                }
+            }
+        }
+        if (!_config.ShowTeam || player.currentTeam == 0UL) return;
+        var team = RelationshipManager.ServerInstance != null ? RelationshipManager.ServerInstance.FindTeam(player.currentTeam) : null;
+        if (team == null) return;
+        foreach (var member in team.members)
+        {
+            if (member == player.userID) continue;
+            var mate = BasePlayer.FindByID(member);
+            if (mate == null || !mate.IsConnected || mate.IsDead()) continue;
+            var pos = mate.transform.position;
+            want["t" + member] = Spec("t" + member, pos.x, pos.z, "0.35 0.95 0.45 1", 3f, Short(mate.displayName, 14));
+        }
+    }
+
+    private void SyncMarks(BasePlayer player, List<MarkSpec> world)
+    {
+        var c = new CuiElementContainer();
+        DiffMarks(c, player, world);
+        if (c.Count > 0) CuiHelper.AddUi(player, c);
+    }
+
+    /// <summary>Compares the marks the player should see with the ones already drawn. A mark that moved only gets a new position,
+    /// a new one is added, a gone one is destroyed, a mark that changed colour or text is replaced.</summary>
+    private void DiffMarks(CuiElementContainer c, BasePlayer player, List<MarkSpec> world)
+    {
+        var id = player.userID;
+        Dictionary<string, string> have;
+        if (!_marks.TryGetValue(id, out have))
+        {
+            have = new Dictionary<string, string>();
+            _marks[id] = have;
+        }
+        var want = new Dictionary<string, MarkSpec>();
+        if (!_noMarks.Contains(id))
+        {
+            foreach (var spec in world) want[spec.Key] = spec;
+            Personal(player, want);
+        }
+        List<string> gone = null;
+        foreach (var pair in have)
+        {
+            if (want.ContainsKey(pair.Key)) continue;
+            if (gone == null) gone = new List<string>();
+            gone.Add(pair.Key);
+        }
+        if (gone != null)
+        {
+            foreach (var key in gone)
+            {
+                CuiHelper.DestroyUi(player, MarkPrefix + key);
+                have.Remove(key);
+            }
+        }
+        var culture = CultureInfo.InvariantCulture;
+        foreach (var pair in want)
+        {
+            var spec = pair.Value;
+            var at = spec.X.ToString("0.####", culture) + " " + spec.Y.ToString("0.####", culture);
+            var style = spec.Color + "|" + spec.Radius.ToString("0.#", culture) + "|" + spec.Label;
+            string prior;
+            if (have.TryGetValue(spec.Key, out prior))
+            {
+                var cut = prior.IndexOf('@');
+                var priorAt = prior.Substring(0, cut);
+                if (prior.Substring(cut + 1) == style)
+                {
+                    if (priorAt == at) continue;
+                    c.Add(new CuiElement
+                    {
+                        Name = MarkPrefix + spec.Key,
+                        Update = true,
+                        Components = { new CuiRectTransformComponent { AnchorMin = at, AnchorMax = at, OffsetMin = "-1 -1", OffsetMax = "1 1" } }
+                    });
+                    have[spec.Key] = at + "@" + style;
+                    continue;
+                }
+                CuiHelper.DestroyUi(player, MarkPrefix + spec.Key);
+            }
+            AddMark(c, spec, at);
+            have[spec.Key] = at + "@" + style;
+        }
+    }
+
+    private void AddMark(CuiElementContainer c, MarkSpec spec, string at)
+    {
+        var group = MarkPrefix + spec.Key;
+        c.Add(new CuiElement
+        {
+            Name = group,
+            Parent = MarksLayer,
+            Components =
+            {
+                new CuiImageComponent { Color = "0 0 0 0" },
+                new CuiRectTransformComponent { AnchorMin = at, AnchorMax = at, OffsetMin = "-1 -1", OffsetMax = "1 1" }
+            }
+        });
+        Bead(c, group, "0.04 0.04 0.05 0.92", spec.Radius + 1.2f);
+        Bead(c, group, spec.Color, spec.Radius);
+        if (spec.Label.Length == 0) return;
+        var low = spec.Radius + 1.5f;
+        c.Add(new CuiElement
+        {
+            Parent = group,
+            Components =
+            {
+                new CuiTextComponent { Text = spec.Label, FontSize = 8, Align = TextAnchor.LowerCenter, Color = "1 1 1 1", Font = BoldFont },
+                new CuiOutlineComponent { Color = "0 0 0 0.95", Distance = "0.6 0.6" },
+                new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = "-50 " + F(low), OffsetMax = "50 " + F(low + 11f) }
+            }
+        });
+    }
+
+    /// <summary>A round dot, the same circle picture as the map window mask, tinted.</summary>
+    private void Bead(CuiElementContainer c, string parent, string color, float radius)
+    {
+        string mask;
+        ICuiComponent look = _art.TryGetValue("mask", out mask)
+            ? (ICuiComponent)new CuiRawImageComponent { Png = mask, Color = color }
+            : new CuiImageComponent { Color = color };
+        c.Add(new CuiElement
+        {
+            Parent = parent,
+            Components =
+            {
+                look,
+                new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = F(-radius) + " " + F(-radius), OffsetMax = F(radius) + " " + F(radius) }
+            }
+        });
     }
     #endregion
 
