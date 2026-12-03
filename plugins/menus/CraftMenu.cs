@@ -1,4 +1,5 @@
 using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -9,14 +10,15 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.21")]
-    [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
+    [Info("CraftMenu", "rustkibitka", "0.4.22")]
+    [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
         [PluginReference] private Plugin AdmCreative;
 
         private const string PermUse = "craftmenu.use";
         private const string PermBypass = "craftmenu.bypass";
+        private const string PermDiag = "craftmenu.diag";
         private const string FavKey = "__fav__";
         private const string LangDataFile = "CraftMenu_uk";
 
@@ -97,8 +99,12 @@ namespace Oxide.Plugins
         private Dictionary<string, string[]> _uk = new Dictionary<string, string[]>();
 
         private readonly List<ItemBlueprint> _allBps = new List<ItemBlueprint>();
+        /// <summary>Steam DLC pack craftables (NeedsSteamDLC / steamDlc); shown per-player via HasLicense.</summary>
+        private readonly List<ItemBlueprint> _dlcBps = new List<ItemBlueprint>();
+        private readonly HashSet<int> _dlcItemIds = new HashSet<int>();
         private readonly Dictionary<int, ItemBlueprint> _bpById = new Dictionary<int, ItemBlueprint>();
         private readonly Dictionary<string, List<ItemBlueprint>> _byCategory = new Dictionary<string, List<ItemBlueprint>>();
+        private readonly Dictionary<string, List<ItemBlueprint>> _dlcByCategory = new Dictionary<string, List<ItemBlueprint>>();
         private readonly List<string> _categoryOrder = new List<string>();
 
         private readonly Dictionary<ulong, UiState> _ui = new Dictionary<ulong, UiState>();
@@ -155,6 +161,9 @@ namespace Oxide.Plugins
             public string LastClickKey;
             public float LastClickAt;
             public int TrackedWorkbench = -1;
+            /// <summary>Workbench level candidate awaiting 2 identical samples (anti-flicker).</summary>
+            public int BenchPending = -1;
+            public int BenchPendingHits;
             public string CustomKey;
             public int PanelGen;
             public string CatsName;
@@ -253,6 +262,7 @@ namespace Oxide.Plugins
         {
             permission.RegisterPermission(PermUse, this);
             permission.RegisterPermission(PermBypass, this);
+            permission.RegisterPermission(PermDiag, this);
             if (!permission.GroupHasPermission("default", PermUse))
                 permission.GrantGroupPermission("default", PermUse, this);
             _data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(Name) ?? new StoredData();
@@ -273,6 +283,7 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("craftmenu.skin", this, nameof(CmdSkin));
             cmd.AddConsoleCommand("craftmenu.toggle", this, nameof(CmdToggle));
             cmd.AddConsoleCommand("craftmenu.open", this, nameof(CmdOpenConsole));
+            cmd.AddConsoleCommand("craftmenu.diag", this, nameof(CmdDiag));
         }
 
         private void OnServerInitialized()
@@ -398,8 +409,11 @@ namespace Oxide.Plugins
         private void RebuildCatalog()
         {
             _allBps.Clear();
+            _dlcBps.Clear();
+            _dlcItemIds.Clear();
             _bpById.Clear();
             _byCategory.Clear();
+            _dlcByCategory.Clear();
             _categoryOrder.Clear();
 
             if (ItemManager.bpList == null)
@@ -413,42 +427,70 @@ namespace Oxide.Plugins
             {
                 if (bp == null || bp.targetItem == null || !bp.userCraftable)
                     continue;
-                if (!IsDefaultClientCraft(bp) || _bpById.ContainsKey(bp.targetItem.itemid))
+                if (_bpById.ContainsKey(bp.targetItem.itemid))
                 {
                     skipped++;
                     continue;
                 }
-                _allBps.Add(bp);
-                _bpById[bp.targetItem.itemid] = bp;
-            }
-
-            _allBps.Sort((a, b) => string.Compare(GetDisplayName(a.targetItem), GetDisplayName(b.targetItem), StringComparison.CurrentCultureIgnoreCase));
-
-            foreach (ItemBlueprint bp in _allBps)
-            {
-                string key = CategoryKey(bp.targetItem.category);
-                List<ItemBlueprint> list;
-                if (!_byCategory.TryGetValue(key, out list))
+                if (IsDefaultClientCraft(bp))
                 {
-                    list = new List<ItemBlueprint>();
-                    _byCategory[key] = list;
+                    _allBps.Add(bp);
+                    _bpById[bp.targetItem.itemid] = bp;
+                    continue;
                 }
-                list.Add(bp);
+                if (IsSteamDlcCraft(bp))
+                {
+                    _dlcBps.Add(bp);
+                    _dlcItemIds.Add(bp.targetItem.itemid);
+                    _bpById[bp.targetItem.itemid] = bp;
+                    continue;
+                }
+                skipped++;
             }
+
+            Comparison<ItemBlueprint> byName = (a, b) => string.Compare(
+                GetDisplayName(a.targetItem), GetDisplayName(b.targetItem), StringComparison.CurrentCultureIgnoreCase);
+            _allBps.Sort(byName);
+            _dlcBps.Sort(byName);
+
+            FillCategoryMap(_allBps, _byCategory);
+            FillCategoryMap(_dlcBps, _dlcByCategory);
+
+            var catKeys = new HashSet<string>(_byCategory.Keys);
+            foreach (string k in _dlcByCategory.Keys)
+                catKeys.Add(k);
 
             foreach (string key in CategoryDisplayOrder())
             {
-                if (_byCategory.ContainsKey(key) && _byCategory[key].Count > 0)
+                if (catKeys.Contains(key))
+                    _categoryOrder.Add(key);
+            }
+            foreach (string key in catKeys)
+            {
+                if (!_categoryOrder.Contains(key))
                     _categoryOrder.Add(key);
             }
 
-            foreach (var kv in _byCategory)
-            {
-                if (!_categoryOrder.Contains(kv.Key) && kv.Value.Count > 0)
-                    _categoryOrder.Add(kv.Key);
-            }
+            Puts("Catalog: base=" + _allBps.Count + ", dlcPool=" + _dlcBps.Count
+                + ", categories=" + _categoryOrder.Count + ", UA=" + _uk.Count
+                + ", skippedStoreOrRedirect=" + skipped);
+        }
 
-            Puts("Catalog: " + _allBps.Count + " blueprints, " + _categoryOrder.Count + " categories, " + _uk.Count + " UA names. Skipped " + skipped + " store or redirect items.");
+        private static void FillCategoryMap(List<ItemBlueprint> source, Dictionary<string, List<ItemBlueprint>> map)
+        {
+            for (int i = 0; i < source.Count; i++)
+            {
+                ItemBlueprint bp = source[i];
+                if (bp?.targetItem == null) continue;
+                string key = CategoryKey(bp.targetItem.category);
+                List<ItemBlueprint> list;
+                if (!map.TryGetValue(key, out list))
+                {
+                    list = new List<ItemBlueprint>();
+                    map[key] = list;
+                }
+                list.Add(bp);
+            }
         }
 
         private static bool IsDefaultClientCraft(ItemBlueprint bp)
@@ -461,6 +503,72 @@ namespace Oxide.Plugins
             if (bp.NeedsSteamItem || bp.NeedsSteamDLC)
                 return false;
             if (def.steamItem != null || def.steamDlc != null)
+                return false;
+            return true;
+        }
+
+        /// <summary>Craftable Steam DLC pack items (not store steamItem / redirects).</summary>
+        private static bool IsSteamDlcCraft(ItemBlueprint bp)
+        {
+            ItemDefinition def = bp.targetItem;
+            if (def == null || def.hidden || !bp.userCraftable)
+                return false;
+            if (def.isRedirectOf != null)
+                return false;
+            if (bp.NeedsSteamItem || def.steamItem != null)
+                return false;
+            if (def.steamDlc != null)
+            {
+                try
+                {
+                    if (def.steamDlc.bypassLicenseCheck)
+                        return false;
+                }
+                catch { /* older builds */ }
+                return true;
+            }
+            return bp.NeedsSteamDLC;
+        }
+
+        private bool IsDlcItem(int itemId) => _dlcItemIds.Contains(itemId);
+
+        private bool OwnsDlcFor(BasePlayer player, ItemDefinition def)
+        {
+            if (player == null || def == null) return false;
+            if (def.steamDlc == null)
+            {
+                // NeedsSteamDLC without steamDlc object — treat as owned if HasUnlocked (server BP).
+                return true;
+            }
+            try
+            {
+                if (def.steamDlc.bypassLicenseCheck)
+                    return true;
+            }
+            catch { /* ignore */ }
+            try
+            {
+                // Current Rust: HasLicense(BasePlayer), not EncryptedValue userID.
+                if (def.steamDlc.HasLicense(player))
+                    return true;
+            }
+            catch { /* ignore */ }
+            try
+            {
+                ulong uid = (ulong)player.userID;
+                if (PlatformService.Instance != null && PlatformService.Instance.IsValid
+                    && PlatformService.Instance.PlayerOwnsDownloadableContent(uid, def.steamDlc.dlcAppID))
+                    return true;
+            }
+            catch { /* ignore */ }
+            return false;
+        }
+
+        private bool PlayerCanSeeBp(BasePlayer player, ItemBlueprint bp)
+        {
+            if (bp?.targetItem == null || player == null) return false;
+            if (!HasBlueprint(player, bp.targetItem)) return false;
+            if (IsDlcItem(bp.targetItem.itemid) && !OwnsDlcFor(player, bp.targetItem))
                 return false;
             return true;
         }
@@ -604,14 +712,36 @@ namespace Oxide.Plugins
                 var list = new List<ItemBlueprint>();
                 foreach (ItemBlueprint bp in _allBps)
                 {
-                    if (favs.Contains(bp.targetItem.itemid))
+                    if (bp?.targetItem != null && favs.Contains(bp.targetItem.itemid))
+                        list.Add(bp);
+                }
+                for (int i = 0; i < _dlcBps.Count; i++)
+                {
+                    ItemBlueprint bp = _dlcBps[i];
+                    if (bp?.targetItem == null || !favs.Contains(bp.targetItem.itemid))
+                        continue;
+                    if (OwnsDlcFor(player, bp.targetItem))
                         list.Add(bp);
                 }
                 return list;
             }
 
+            var result = new List<ItemBlueprint>();
             List<ItemBlueprint> raw;
-            return _byCategory.TryGetValue(category, out raw) && raw != null ? raw : new List<ItemBlueprint>();
+            if (_byCategory.TryGetValue(category, out raw) && raw != null)
+                result.AddRange(raw);
+
+            List<ItemBlueprint> dlcRaw;
+            if (_dlcByCategory.TryGetValue(category, out dlcRaw) && dlcRaw != null)
+            {
+                for (int i = 0; i < dlcRaw.Count; i++)
+                {
+                    ItemBlueprint bp = dlcRaw[i];
+                    if (bp?.targetItem != null && OwnsDlcFor(player, bp.targetItem))
+                        result.Add(bp);
+                }
+            }
+            return result;
         }
 
         /// <summary>Only learned blueprints are listed; craftable (resources available) ones come first.</summary>
@@ -623,29 +753,35 @@ namespace Oxide.Plugins
             {
                 foreach (ItemBlueprint bp in WithoutReplaced(GetCategoryList(player, st.Category)))
                 {
-                    if (bp?.targetItem != null && HasBlueprint(player, bp.targetItem))
+                    if (PlayerCanSeeBp(player, bp))
                         result.Add(bp);
                 }
             }
             else
             {
                 string q = st.Search.Trim();
-                foreach (ItemBlueprint bp in _allBps)
-                {
-                    ItemDefinition def = bp.targetItem;
-                    if (def == null || IsReplaced(def.itemid) || !HasBlueprint(player, def))
-                        continue;
-                    if (GetDisplayName(def).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0
-                        || GetEnglishName(def).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                        || def.shortname.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        result.Add(bp);
-                        if (result.Count >= _config.SearchResultLimit) break;
-                    }
-                }
+                AppendSearchHits(player, _allBps, q, result);
+                if (result.Count < _config.SearchResultLimit)
+                    AppendSearchHits(player, _dlcBps, q, result);
             }
 
             return SortCraftableFirst(player, result);
+        }
+
+        private void AppendSearchHits(BasePlayer player, List<ItemBlueprint> source, string q, List<ItemBlueprint> result)
+        {
+            for (int i = 0; i < source.Count; i++)
+            {
+                if (result.Count >= _config.SearchResultLimit) break;
+                ItemBlueprint bp = source[i];
+                ItemDefinition def = bp?.targetItem;
+                if (def == null || IsReplaced(def.itemid) || !PlayerCanSeeBp(player, bp))
+                    continue;
+                if (GetDisplayName(def).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0
+                    || GetEnglishName(def).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+                    || def.shortname.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                    result.Add(bp);
+            }
         }
 
         /// <summary>Stable partition: items with enough resources first, the rest keep their order.</summary>
@@ -669,7 +805,7 @@ namespace Oxide.Plugins
             {
                 foreach (ItemBlueprint bp in GetCategoryList(player, key))
                 {
-                    if (bp?.targetItem != null && !IsReplaced(bp.targetItem.itemid) && HasBlueprint(player, bp.targetItem))
+                    if (bp?.targetItem != null && !IsReplaced(bp.targetItem.itemid) && PlayerCanSeeBp(player, bp))
                         n++;
                 }
                 HashSet<int> favs = GetFavorites(player);
@@ -681,15 +817,11 @@ namespace Oxide.Plugins
                 return n;
             }
 
-            List<ItemBlueprint> raw;
-            if (_byCategory.TryGetValue(key, out raw) && raw != null)
+            foreach (ItemBlueprint bp in GetCategoryList(player, key))
             {
-                for (int i = 0; i < raw.Count; i++)
-                {
-                    ItemDefinition def = raw[i]?.targetItem;
-                    if (def != null && !IsReplaced(def.itemid) && HasBlueprint(player, def))
-                        n++;
-                }
+                ItemDefinition def = bp?.targetItem;
+                if (def != null && !IsReplaced(def.itemid) && PlayerCanSeeBp(player, bp))
+                    n++;
             }
             return n + CountCustom(key);
         }
@@ -823,6 +955,58 @@ namespace Oxide.Plugins
             BasePlayer player = arg.Player();
             if (!_config.Enabled || player == null || !CanUseMenu(player)) return;
             ShowCraftScreen(player);
+        }
+
+        private void CmdDiag(ConsoleSystem.Arg arg)
+        {
+            BasePlayer player = arg.Player();
+            if (player == null)
+            {
+                arg.ReplyWith("craftmenu.diag: run as player");
+                return;
+            }
+            if (!player.IsAdmin && !permission.UserHasPermission(player.UserIDString, PermDiag))
+            {
+                arg.ReplyWith("craftmenu.diag: denied (need admin or craftmenu.diag)");
+                return;
+            }
+
+            UiState st = GetState(player);
+            List<ItemBlueprint> visible = GetVisibleList(player, st);
+            int ownedDlc = 0;
+            var appIds = new HashSet<string>();
+            for (int i = 0; i < _dlcBps.Count; i++)
+            {
+                ItemDefinition def = _dlcBps[i]?.targetItem;
+                if (def == null || !OwnsDlcFor(player, def)) continue;
+                ownedDlc++;
+                try
+                {
+                    if (def.steamDlc != null)
+                        appIds.Add(def.steamDlc.dlcAppID.ToString());
+                }
+                catch { /* ignore */ }
+            }
+
+            string apps = appIds.Count == 0 ? "-" : string.Join(",", appIds.ToArray());
+            string msg = string.Format(
+                CultureInfo.InvariantCulture,
+                "[CraftMenu diag] v{0} open={1} cat={2} visible={3} wb={4} (pending={5}x{6}) base={7} dlcPool={8} dlcOwnedItems={9} dlcAppIds={10} queue={11} rearm=skipIfOpen",
+                Version,
+                IsOpen(player),
+                st.Category,
+                visible.Count,
+                GetWorkbenchLevel(player),
+                st.BenchPending,
+                st.BenchPendingHits,
+                _allBps.Count,
+                _dlcBps.Count,
+                ownedDlc,
+                apps,
+                GetQueue(player).Count);
+            Puts(msg);
+            arg.ReplyWith(msg);
+            player.ChatMessage(msg);
         }
 
         /// <summary>Ensures the Crafting-layer menu exists, then toggles the client craft screen (same as Q).</summary>
@@ -1203,6 +1387,11 @@ namespace Oxide.Plugins
             if (!HasBlueprint(player, bp.targetItem))
             {
                 player.ChatMessage("[Craft] Немає креслення: " + GetDisplayName(bp.targetItem));
+                return false;
+            }
+            if (IsDlcItem(bp.targetItem.itemid) && !OwnsDlcFor(player, bp.targetItem))
+            {
+                player.ChatMessage("[Craft] Потрібен Steam DLC: " + GetDisplayName(bp.targetItem));
                 return false;
             }
 
@@ -1668,8 +1857,23 @@ namespace Oxide.Plugins
 
                 UiState st = GetState(p);
                 int level = GetWorkbenchLevel(p);
-                if (level == st.TrackedWorkbench) return;
+                if (level == st.TrackedWorkbench)
+                {
+                    st.BenchPending = level;
+                    st.BenchPendingHits = 0;
+                    return;
+                }
+                // Require two identical samples before redraw — kills 0↔N flicker at zone edge.
+                if (level == st.BenchPending)
+                    st.BenchPendingHits++;
+                else
+                {
+                    st.BenchPending = level;
+                    st.BenchPendingHits = 1;
+                }
+                if (st.BenchPendingHits < 2) return;
                 st.TrackedWorkbench = level;
+                st.BenchPendingHits = 0;
                 DrawDetail(p, st);
             });
         }
@@ -1703,8 +1907,9 @@ namespace Oxide.Plugins
                 bool still = ang < 6f;
                 watch.Still = still;
                 watch.Eyes = player.eyes.rotation;
-                // Re-arm only after leaving a locked UI (craft/inventory), not while looking around normally.
-                if (wasStill && !still)
+                // Client wipes Crafting-layer CUI when that screen closes. Re-arm only if our menu is gone.
+                // Never full-rebuild while already open — that caused the visible blink.
+                if (wasStill && !still && !IsOpen(player))
                     OpenUi(player);
             }
         }
