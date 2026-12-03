@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Oxide.Core.Plugins;
+using Rust;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.1.4")]
+    [Info("Hazyava Bot", "Hazyava", "0.1.5")]
     [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
     public class HazyavaBot : RustPlugin
     {
@@ -32,6 +33,8 @@ namespace Oxide.Plugins
         {
             // Leftovers from failed Spawn() still sit in sleeper maps and block the same userID.
             PurgeOrphanBots();
+            // No client connection → game keeps putting player.prefab back to sleep (missed hitboxes).
+            timer.Every(1.5f, KeepBotsAwake);
         }
 
         private void Unload()
@@ -128,8 +131,7 @@ namespace Oxide.Plugins
             bot.MovePosition(p);
             bot.TransformChanged();
 
-            try { bot.EndSleeping(); } catch { /* ignore */ }
-            try { bot.syncPosition = true; } catch { /* ignore */ }
+            MakeDamageable(bot);
 
             try
             {
@@ -139,6 +141,87 @@ namespace Oxide.Plugins
             catch { /* ignore */ }
 
             try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
+        }
+
+        /// <summary>
+        /// Fake player.prefab has no connection → vanilla re-sleeps it; sleeper capsule ≠ standing mesh → «immortal».
+        /// </summary>
+        private static void MakeDamageable(BasePlayer bot)
+        {
+            if (bot == null || bot.IsDestroyed)
+                return;
+
+            try { bot.EndSleeping(); } catch { /* ignore */ }
+            try { bot.SetPlayerFlag(BasePlayer.PlayerFlags.Sleeping, false); } catch { /* ignore */ }
+            try { bot.syncPosition = true; } catch { /* ignore */ }
+            try { bot.EnablePlayerCollider(); } catch { /* ignore */ }
+
+            if (bot.lifestate != BaseCombatEntity.LifeState.Alive)
+                bot.lifestate = BaseCombatEntity.LifeState.Alive;
+        }
+
+        private void KeepBotsAwake()
+        {
+            if (_bots.Count == 0)
+                return;
+            foreach (ulong id in new List<ulong>(_bots))
+            {
+                BasePlayer bot = FindAnyPlayer(id);
+                if (bot == null || bot.IsDestroyed)
+                {
+                    _bots.Remove(id);
+                    continue;
+                }
+                if (bot.IsSleeping())
+                    MakeDamageable(bot);
+            }
+        }
+
+        /// <summary>Apply hits ourselves — disconnected BasePlayer often ignores vanilla OnAttacked.</summary>
+        private object OnEntityTakeDamage(BasePlayer victim, HitInfo info)
+        {
+            if (victim == null || info == null || info.damageTypes == null)
+                return null;
+
+            ulong id = (ulong)victim.userID;
+            if (!IsHazyavaBot(id))
+                return null;
+
+            MakeDamageable(victim);
+
+            float dmg = info.damageTypes.Total();
+            if (dmg <= 0f)
+                return null;
+
+            try
+            {
+                victim.Hurt(dmg, DamageType.Bullet, info.Initiator, false);
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Bot Hurt failed: " + ex.Message);
+                victim.health = Mathf.Max(0f, victim.health - dmg);
+            }
+
+            if (victim.health <= 0f || victim.IsDead() || victim.IsWounded())
+            {
+                try
+                {
+                    if (!victim.IsDead())
+                        victim.Die(info);
+                }
+                catch
+                {
+                    try { victim.Kill(); } catch { /* ignore */ }
+                }
+            }
+            else
+            {
+                try { victim.SendNetworkUpdate(); } catch { /* ignore */ }
+            }
+
+            // We applied damage — block a second vanilla pass.
+            return true;
         }
 
         private BasePlayer SpawnBot(Vector3 pos, Quaternion rot, string displayName)
