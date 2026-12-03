@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Tool", "Hazyava", "1.8.0")]
+    [Info("Adm Tool", "Hazyava", "1.8.1")]
     [Description("Admin session core: perms + panel-only command gate (typed admin commands are refused)")]
     public class AdmTool : RustPlugin
     {
@@ -420,12 +420,15 @@ namespace Oxide.Plugins
             if (on)
             {
                 GrantAdminSessionPerms(player);
+                // FOSS plugins may still be compiling after hot-reload — retry grants.
+                timer.Once(1f, () => { if (IsActive(player)) GrantAdminSessionPerms(player); });
+                timer.Once(3f, () => { if (IsActive(player)) GrantAdminSessionPerms(player); });
                 player.health = player.MaxHealth();
                 ClearAdminDebuffs(player);
 
                 bool bowPlugin = BowRockets != null && BowRockets.IsLoaded;
                 player.ChatMessage(
-                    "AdmTool: сесія ON — усі адмін-функції доступні в панелі /admin");
+                    "AdmTool: сесія ON — Vanish / Remove / Radar і панель /admin");
                 player.ChatMessage(
                     "detail: combat=AdmCombat creative=AdmCreative bow="
                     + (bowPlugin ? "BowRockets" : "AdmCombat fallback"));
@@ -539,16 +542,48 @@ namespace Oxide.Plugins
                 ConsoleSystem.Run(ConsoleSystem.Option.Server.Quiet(), "c.revoke", "user", id, AlwaysRevokePerms[i]);
 
             int granted = 0;
+            int missing = 0;
             for (int i = 0; i < AdminSessionPerms.Length; i++)
             {
                 string perm = AdminSessionPerms[i];
-                if (!permission.PermissionExists(perm))
-                    continue;
+                // Always attempt grant: PermissionExists can be false while FOSS plugins hot-compile.
                 ConsoleSystem.Run(ConsoleSystem.Option.Server.Quiet(), "c.grant", "user", id, perm);
+                try { permission.GrantUserPermission(id, perm, this); } catch { /* ignore */ }
                 if (permission.UserHasPermission(id, perm))
                     granted++;
+                else if (!permission.PermissionExists(perm))
+                    missing++;
             }
-            Puts("GrantAdminSessionPerms " + player.displayName + ": " + granted + "/" + AdminSessionPerms.Length);
+            Puts("GrantAdminSessionPerms " + player.displayName + ": " + granted + "/" + AdminSessionPerms.Length
+                 + " (unregistered " + missing + ")");
+        }
+
+        /// <summary>After carbon hot-compile, re-grant session FOSS perms that were skipped while unregistered.</summary>
+        private void OnPluginLoaded(Plugin plugin)
+        {
+            if (plugin == null || _active.Count == 0)
+                return;
+            string n = plugin.Name ?? string.Empty;
+            if (n.Equals("AdmTool", StringComparison.OrdinalIgnoreCase))
+                return;
+            // Only care about tools whose perms we session-gate.
+            if (n.IndexOf("Vanish", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("Remover", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("AdminRadar", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("Teleport", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("InventoryViewer", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("Finder", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("EntityOwner", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("PlayerAdministration", StringComparison.OrdinalIgnoreCase) < 0
+                && n.IndexOf("BowRockets", StringComparison.OrdinalIgnoreCase) < 0)
+                return;
+
+            foreach (ulong uid in new List<ulong>(_active))
+            {
+                BasePlayer p = BasePlayer.FindByID(uid);
+                if (p != null && p.IsConnected)
+                    GrantAdminSessionPerms(p);
+            }
         }
 
         private void RevokeAdminSessionPerms(BasePlayer player)
@@ -655,10 +690,11 @@ namespace Oxide.Plugins
                 return null;
 
             string c = command.TrimStart('/').ToLowerInvariant();
-            if (!IsGated(c) || PanelAllowed((ulong)player.userID, c))
+            // Session ON or panel token → allow FOSS tools; otherwise push to /admin.
+            if (!IsGated(c) || IsActive(player) || PanelAllowed((ulong)player.userID, c))
                 return null;
 
-            player.ChatMessage("Адмін-функції доступні лише через панель: <color=#87ceeb>/admin</color>");
+            player.ChatMessage("Спочатку увімкни адмін-сесію в <color=#87ceeb>/admin</color> (або /at on)");
             return false;
         }
 
@@ -673,10 +709,11 @@ namespace Oxide.Plugins
 
             string c = (arg.cmd.Name ?? string.Empty).ToLowerInvariant();
             // espgui = AdminRadar's own filter buttons (client UI), never refuse it.
-            if (string.IsNullOrEmpty(c) || c == "espgui" || !GatedCommands.Contains(c) || PanelAllowed((ulong)player.userID, c))
+            if (string.IsNullOrEmpty(c) || c == "espgui" || !GatedCommands.Contains(c)
+                || IsActive(player) || PanelAllowed((ulong)player.userID, c))
                 return null;
 
-            arg.ReplyWith("Адмін-функції доступні лише через панель: /admin");
+            arg.ReplyWith("Спочатку увімкни адмін-сесію в /admin (або /at on)");
             return false;
         }
 
