@@ -5,10 +5,11 @@ using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.1.1")]
+    [Info("Adm Panel", "Hazyava", "3.1.2")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -80,6 +81,10 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, UiState> _ui = new Dictionary<ulong, UiState>();
         private readonly Dictionary<ulong, Vector3> _back = new Dictionary<ulong, Vector3>();
         private List<SpawnEntry> _catalog = new List<SpawnEntry>();
+
+        /// <summary>NetIDs of NPCs spawned via AdmPanel «НПС» — mortal + movable; monument NPCs untouched.</summary>
+        private readonly HashSet<ulong> _adminSpawnedNpcs = new HashSet<ulong>();
+        private Timer _npcWanderTimer;
 
         private class UiState
         {
@@ -219,6 +224,8 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             timer.Once(2f, RebuildCatalog);
+            _npcWanderTimer?.Destroy();
+            _npcWanderTimer = timer.Every(8f, WanderAdminSpawnedNpcs);
             try
             {
                 var names = new List<string>();
@@ -232,6 +239,9 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
+            _npcWanderTimer?.Destroy();
+            _npcWanderTimer = null;
+            _adminSpawnedNpcs.Clear();
             foreach (BasePlayer p in BasePlayer.activePlayerList)
                 DestroyUi(p);
         }
@@ -1395,8 +1405,155 @@ namespace Oxide.Plugins
             if (patrolHeli)
                 Puts("Spawned patrol heli netId=" + (ent.net != null ? ent.net.ID.Value.ToString() : "?") + " type=" + ent.GetType().Name);
 
+            ConfigureAdminSpawnedNpc(ent);
             TopUpFuel(ent);
             return true;
+        }
+
+        /// <summary>
+        /// Admin-spawned human NPCs: killable + NavMesh movement.
+        /// Monument/RT NPCs are never tagged here.
+        /// </summary>
+        private void ConfigureAdminSpawnedNpc(BaseEntity ent)
+        {
+            NPCPlayer npc = ent as NPCPlayer;
+            if (npc == null || npc.net == null)
+                return;
+
+            ulong nid = npc.net.ID.Value;
+            _adminSpawnedNpcs.Add(nid);
+
+            float hp = 150f;
+            string prefab = npc.ShortPrefabName ?? string.Empty;
+            if (prefab.IndexOf("heavy", StringComparison.OrdinalIgnoreCase) >= 0)
+                hp = 300f;
+            else if (prefab.IndexOf("dweller", StringComparison.OrdinalIgnoreCase) >= 0)
+                hp = 175f;
+
+            try
+            {
+                npc.startHealth = hp;
+                npc.InitializeHealth(hp, hp);
+                npc.SetMaxHealth(hp);
+                npc.health = hp;
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("NPC health setup failed: " + ex.Message);
+            }
+
+            EnableNpcMovement(npc);
+
+            // Shopkeepers / mission NPCs have no combat brain — nudge roam via wander timer.
+            Puts("Admin NPC mortal+move netId=" + nid + " type=" + npc.GetType().Name + " hp=" + hp);
+        }
+
+        private static void EnableNpcMovement(NPCPlayer npc)
+        {
+            if (npc == null || npc.IsDestroyed)
+                return;
+
+            try
+            {
+                npc.CancelInvoke(npc.EnableNavAgent);
+            }
+            catch { /* ignore */ }
+
+            try
+            {
+                npc.EnableNavAgent();
+            }
+            catch { /* ignore */ }
+
+            NavMeshAgent agent = npc.NavAgent;
+            if (agent == null)
+                return;
+
+            try
+            {
+                NavMeshHit hit;
+                Vector3 pos = npc.transform.position;
+                if (NavMesh.SamplePosition(pos, out hit, 24f, NavMesh.AllAreas))
+                {
+                    agent.Warp(hit.position);
+                    npc.transform.position = hit.position;
+                }
+
+                agent.enabled = true;
+                agent.isStopped = false;
+                agent.updatePosition = true;
+                agent.updateRotation = true;
+            }
+            catch
+            {
+                try
+                {
+                    agent.enabled = true;
+                    agent.isStopped = false;
+                }
+                catch { /* ignore */ }
+            }
+
+            HumanNPC human = npc as HumanNPC;
+            if (human != null && human.Brain != null)
+            {
+                try { human.Brain.enabled = true; } catch { /* ignore */ }
+            }
+        }
+
+        private void WanderAdminSpawnedNpcs()
+        {
+            if (_adminSpawnedNpcs.Count == 0)
+                return;
+
+            List<ulong> snapshot = new List<ulong>(_adminSpawnedNpcs);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                ulong nid = snapshot[i];
+                BaseNetworkable bn = BaseNetworkable.serverEntities.Find(new NetworkableId(nid));
+                NPCPlayer npc = bn as NPCPlayer;
+                if (npc == null || npc.IsDestroyed)
+                {
+                    _adminSpawnedNpcs.Remove(nid);
+                    continue;
+                }
+
+                // Scientists / guards with brains already roam/patrol — only push brainless vendors.
+                HumanNPC human = npc as HumanNPC;
+                if (human != null && human.Brain != null && human.Brain.enabled)
+                    continue;
+
+                NavMeshAgent agent = npc.NavAgent;
+                if (agent == null || !agent.enabled)
+                {
+                    EnableNpcMovement(npc);
+                    agent = npc.NavAgent;
+                    if (agent == null || !agent.enabled)
+                        continue;
+                }
+
+                if (agent.pathPending || agent.remainingDistance > 1.5f)
+                    continue;
+
+                Vector3 offset = new Vector3(UnityEngine.Random.Range(-14f, 14f), 0f, UnityEngine.Random.Range(-14f, 14f));
+                NavMeshHit hit;
+                if (!NavMesh.SamplePosition(npc.transform.position + offset, out hit, 20f, NavMesh.AllAreas))
+                    continue;
+
+                try
+                {
+                    agent.isStopped = false;
+                    agent.SetDestination(hit.position);
+                }
+                catch { /* ignore */ }
+            }
+        }
+
+        private void OnEntityKill(BaseNetworkable entity)
+        {
+            if (entity?.net == null)
+                return;
+            _adminSpawnedNpcs.Remove(entity.net.ID.Value);
         }
 
         private static void TopUpFuel(BaseEntity ent)
