@@ -1,14 +1,12 @@
 # CraftMenu layout / selection sync (2026-12-03)
 
 ## 0.4.23
-- `LeftShift = 0`, delayed OpenUi after `togglecrafting`, `contentH` without `Max(viewH)`.
+- `LeftShift = 0`, delayed OpenUi after `togglecrafting`.
 
-## 0.4.24 (після скріна гравця: Resources + detail Metal Shop Front)
-- **CmdCat / search**: `SyncSelectionToVisible` + `DrawDetail` — detail більше не лишається з іншої категорії.
-- **OpenUi**: `PreferUsefulCategory` (порожні Favorites → перша непорожня) + sync selection.
-- First-open: mount @0.14s; one rebuild @0.32s per session (`_craftLayoutPass`).
-- Frame pad left **18** (без LeftShift) — native strip під кришкою, cats не кліпаються.
+## 0.4.24
+- SyncSelectionToVisible on cat/search; PreferUsefulCategory; first-open rebuild; FramePadLeft 18.
 
-VPS: Loaded CraftMenu v0.4.24.
+## 0.4.25
+- **Grid top-align:** `contentH = Max(viewH, needed)` знову. Без `>= viewH` клієнтський ScrollRect **центрує** короткий content — картки «по середині» замість зверху. Порожній низ панелі при малій кількості BP — норма (фіксована GridH), не скрол-пустота.
 
-Повʼязано: `mem:craftmenu-fav-star-hover-2026-12-03`, `mem:stacks-smelted-components-2026-12-03`
+VPS: Loaded CraftMenu v0.4.25.

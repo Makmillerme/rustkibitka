@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.24")]
+    [Info("CraftMenu", "rustkibitka", "0.4.25")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -2187,8 +2187,9 @@ namespace Oxide.Plugins
             float viewH = GridH - pad * 2f;
             float cell = (viewW - bar - gap * (cols - 1)) / cols;
             int rows = Mathf.Max(0, Mathf.CeilToInt(total / (float)cols));
-            // Do not force contentH >= viewH — that left a huge empty scroll area for new players with few BPs.
-            float contentH = rows <= 0 ? 1f : Mathf.Max(1f, rows * (cell + gap) - gap);
+            // contentH must be >= viewH: short content is vertically centered by the client ScrollRect.
+            float needed = rows <= 0 ? viewH : Mathf.Max(1f, rows * (cell + gap) - gap);
+            float contentH = Mathf.Max(viewH, needed);
 
             ui.Add(new CuiElement
             {
