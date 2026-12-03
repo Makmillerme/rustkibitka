@@ -1,5 +1,4 @@
 using System;
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -10,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.23")]
+    [Info("CraftMenu", "rustkibitka", "0.4.24")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -42,8 +41,10 @@ namespace Oxide.Plugins
         private const float MainH = 554f;
         // Vertical nudge of the main panel inside the Crafting-layer root (root is clipped so native top tabs + belt stay free).
         private const float TopShift = 10f;
-        // Slight left bias to cover native strip without clipping category icons off-screen (was 12 → clipped).
+        // Do not shift the whole panel (LeftShift>0 clipped cats). Cover native strip via left frame pad instead.
         private const float LeftShift = 0f;
+        private const float FramePad = 8f;
+        private const float FramePadLeft = 18f;
         // Root sits between the native top tabs and the hotbar (CUI canvas 720px). Tune with a screenshot if needed.
         private const float RootMinY = 0.14f;
         private const float RootMaxY = 0.895f;
@@ -109,6 +110,8 @@ namespace Oxide.Plugins
 
         private readonly Dictionary<ulong, UiState> _ui = new Dictionary<ulong, UiState>();
         private readonly HashSet<ulong> _open = new HashSet<ulong>();
+        /// <summary>First craft open this session gets a late rebuild (Crafting-layer race).</summary>
+        private readonly HashSet<ulong> _craftLayoutPass = new HashSet<ulong>();
         private readonly Dictionary<ulong, List<CraftJob>> _queues = new Dictionary<ulong, List<CraftJob>>();
         private readonly Dictionary<ulong, Timer> _queueTimers = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, Timer> _benchTimers = new Dictionary<ulong, Timer>();
@@ -353,6 +356,7 @@ namespace Oxide.Plugins
             foreach (BasePlayer player in BasePlayer.activePlayerList)
                 DestroyPlayerUi(player);
             _open.Clear();
+            _craftLayoutPass.Clear();
 
             SaveData();
         }
@@ -369,6 +373,7 @@ namespace Oxide.Plugins
             CloseUi(player);
             _look.Remove(player.userID);
             _tipShown.Remove(player.userID);
+            _craftLayoutPass.Remove(player.userID);
         }
 
         private void DestroyPlayerUi(BasePlayer player)
@@ -1030,8 +1035,22 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             player.SendConsoleCommand("inventory.togglecrafting");
-            ScheduleOpenUi(player, 0.06f);
-            ScheduleOpenUi(player, 0.18f); // second pass once the layer is stable (first join)
+            // Mount after Crafting layer exists; one extra rebuild on first open this session (race).
+            ScheduleOpenUi(player, 0.14f);
+            ulong id = player.userID;
+            timer.Once(0.32f, () =>
+            {
+                BasePlayer p = BasePlayer.FindByID(id);
+                if (p == null || !p.IsConnected || !CanUseMenu(p))
+                    return;
+                if (!IsOpen(p))
+                {
+                    OpenUi(p);
+                    return;
+                }
+                if (_craftLayoutPass.Add(id))
+                    OpenUi(p);
+            });
         }
 
         private void ScheduleOpenUi(BasePlayer player, float delay)
@@ -1053,6 +1072,79 @@ namespace Oxide.Plugins
 
         private bool IsOpen(BasePlayer player) => player != null && _open.Contains(player.userID);
 
+        /// <summary>Skip empty Favorites on first open so players land on a real category.</summary>
+        private void PreferUsefulCategory(BasePlayer player, UiState st)
+        {
+            if (st == null || player == null) return;
+            if (st.Category != FavKey) return;
+            if (CountLearned(player, FavKey) > 0) return;
+            for (int i = 0; i < _categoryOrder.Count; i++)
+            {
+                string key = _categoryOrder[i];
+                if (CountLearned(player, key) > 0)
+                {
+                    st.Category = key;
+                    return;
+                }
+            }
+        }
+
+        private bool SelectionVisibleInGrid(BasePlayer player, UiState st)
+        {
+            if (!string.IsNullOrEmpty(st.CustomKey))
+            {
+                foreach (CustomRecipe recipe in VisibleCustom(player, st))
+                {
+                    if (recipe != null && recipe.Key == st.CustomKey)
+                        return true;
+                }
+                return false;
+            }
+
+            if (st.SelectedItemId == 0)
+                return false;
+
+            foreach (ItemBlueprint bp in GetVisibleList(player, st))
+            {
+                if (bp?.targetItem != null && bp.targetItem.itemid == st.SelectedItemId)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Keep detail panel in sync with the current category/search grid.</summary>
+        private void SyncSelectionToVisible(BasePlayer player, UiState st)
+        {
+            if (st == null || player == null) return;
+            if (SelectionVisibleInGrid(player, st))
+                return;
+
+            st.CustomKey = null;
+            st.SkinId = 0UL;
+            st.CraftCount = 1;
+            List<GridEntry> entries = BuildGridEntries(player, st);
+            if (entries.Count == 0)
+            {
+                st.SelectedItemId = 0;
+                return;
+            }
+
+            GridEntry first = entries[0];
+            if (first.Custom != null)
+            {
+                st.CustomKey = first.Custom.Key;
+                st.SelectedItemId = first.Custom.ItemId;
+            }
+            else if (first.Bp?.targetItem != null)
+            {
+                st.SelectedItemId = first.Bp.targetItem.itemid;
+            }
+            else
+            {
+                st.SelectedItemId = 0;
+            }
+        }
+
         private void CmdCat(ConsoleSystem.Arg arg)
         {
             BasePlayer player = arg.Player();
@@ -1060,9 +1152,11 @@ namespace Oxide.Plugins
             UiState st = GetState(player);
             st.Category = arg.GetString(0, FavKey);
             st.Search = string.Empty;
+            SyncSelectionToVisible(player, st);
             DrawCats(player, st);
             DrawSearch(player, st);
             DrawGrid(player, st);
+            DrawDetail(player, st);
         }
 
         private void CmdSelect(ConsoleSystem.Arg arg)
@@ -1186,7 +1280,9 @@ namespace Oxide.Plugins
             if (q == st.Search) return;
             st.Search = q;
             // The field stays mounted: rebuilding it here drops keyboard focus after the first character.
+            SyncSelectionToVisible(player, st);
             DrawGrid(player, st);
+            DrawDetail(player, st);
         }
 
         private void CmdSearchClear(ConsoleSystem.Arg arg)
@@ -1196,8 +1292,10 @@ namespace Oxide.Plugins
             UiState st = GetState(player);
             if (st.Search.Length == 0) return;
             st.Search = string.Empty;
+            SyncSelectionToVisible(player, st);
             DrawSearch(player, st);
             DrawGrid(player, st);
+            DrawDetail(player, st);
         }
 
         private void CmdCraftConsole(ConsoleSystem.Arg arg)
@@ -1933,13 +2031,8 @@ namespace Oxide.Plugins
         {
             if (player == null || !_config.Enabled) return;
             UiState st = GetState(player);
-
-            if (st.SelectedItemId == 0 || FindBp(st.SelectedItemId) == null)
-            {
-                List<ItemBlueprint> list = GetVisibleList(player, st);
-                st.SelectedItemId = list.Count > 0 ? list[0].targetItem.itemid : 0;
-                st.SkinId = 0UL;
-            }
+            PreferUsefulCategory(player, st);
+            SyncSelectionToVisible(player, st);
 
             CuiHelper.DestroyUi(player, UiRoot);
             CuiHelper.DestroyUi(player, UiShield);
@@ -1980,13 +2073,13 @@ namespace Oxide.Plugins
                 }
             });
 
-            // Even frame pad on all sides; left coverage of the native strip comes from LeftShift on UiMain.
+            // Asymmetric pad: extra left covers native craft strip without shifting UiMain (LeftShift clipped cats).
             Panel(ui, UiMain, null, ColFrame, new CuiRectTransformComponent
             {
                 AnchorMin = "0 0",
                 AnchorMax = "1 1",
-                OffsetMin = "-8 -8",
-                OffsetMax = "8 8"
+                OffsetMin = F(-FramePadLeft) + " " + F(-FramePad),
+                OffsetMax = F(FramePad) + " " + F(FramePad)
             });
 
             CuiHelper.AddUi(player, ui);

@@ -1,19 +1,14 @@
-# CraftMenu 0.4.23 — first-open layout (non-admin)
+# CraftMenu layout / selection sync (2026-12-03)
 
-**Дата:** 2026-12-03
+## 0.4.23
+- `LeftShift = 0`, delayed OpenUi after `togglecrafting`, `contentH` without `Max(viewH)`.
 
-## Проблема
-У звичайних гравців при першому відкритті craft UI ламався layout (категорії/сітка), адмінам часто ок — не окремий UI, а race + LeftShift + contentH.
+## 0.4.24 (після скріна гравця: Resources + detail Metal Shop Front)
+- **CmdCat / search**: `SyncSelectionToVisible` + `DrawDetail` — detail більше не лишається з іншої категорії.
+- **OpenUi**: `PreferUsefulCategory` (порожні Favorites → перша непорожня) + sync selection.
+- First-open: mount @0.14s; one rebuild @0.32s per session (`_craftLayoutPass`).
+- Frame pad left **18** (без LeftShift) — native strip під кришкою, cats не кліпаються.
 
-## Фікс (plugins/menus/CraftMenu.cs v0.4.23)
-- `LeftShift = 0f` (раніше зсув кліпав ліву колонку)
-- `ShowCraftScreen`: `togglecrafting` → `ScheduleOpenUi` 0.06s + 0.18s (другий pass після стабілізації Crafting layer)
-- `ToggleCraftScreen`: якщо вже відкрито — `CloseUi`
-- Scroll `contentH`: без `Max(viewH)` — не роздувати порожній scroll для малої кількості BP
+VPS: Loaded CraftMenu v0.4.24.
 
-## VPS
-Задеплоєно `/opt/rustkibitka/carbon/plugins/CraftMenu.cs` — Loaded CraftMenu v0.4.23, catalog base=434 dlcPool=41.
-
-## Повʼязано
-- `mem:craftmenu-diag-dlc-2026-12-03`
-- `mem:craftmenu-fav-star-hover-2026-12-03`
+Повʼязано: `mem:craftmenu-fav-star-hover-2026-12-03`, `mem:stacks-smelted-components-2026-12-03`
