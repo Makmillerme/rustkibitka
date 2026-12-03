@@ -1,14 +1,16 @@
 # AdmPanel NPC spawn
 
-## Versions
-- AdmPanel **3.1.2** — admin-spawned NPCs mortal + movable
-- Spawn heli/chinook fix in 3.1.1
+## Version
+AdmPanel **3.1.4** loaded on VPS (2026-12-03).
 
 ## Admin-spawned only (`_adminSpawnedNpcs`)
-- After `CreateEntity` + `Spawn` for `NPCPlayer`: HP 150 (heavy 300, dweller 175), `EnableNavAgent`, NavMesh warp
-- Brainless shopkeepers/mission NPCs: wander timer every 8s `NavAgent.SetDestination`
-- Monument/RT NPCs never tagged — stay vanilla immortal/stationary
-- Cleanup on `OnEntityKill` / Unload
+- HP 150 (heavy 300, dweller 175) — killable
+- Movement via Gen2 `Rust.Ai.Gen2.RustNavMeshAgent`: `WarpToWorldPosition`, `SetDestinationFacing(dest, facing, 1f, null)`, reflection `SetNavMeshEnabled`
+- Brainless shopkeepers: wander every 8s
+- Monument/RT NPCs never tagged
 
-## Not vanilla
-True player-skin HumanNPC = phase B.
+## Compile note
+Do **not** use Unity `NavMeshAgent` / `NPCPlayer.EnableNavAgent` — CS1061/CS0029 on current Rust.
+
+## Related
+AdmTool **1.8.1** FOSS re-grant after hot-reload.
