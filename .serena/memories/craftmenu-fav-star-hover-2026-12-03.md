@@ -1,11 +1,13 @@
 # CraftMenu fav / double-click (2026-12-03)
 
-## 0.4.20
-- **Double-click craft:** `DoubleClickSeconds` **0.7 → 0.35**; craft only if item already selected AND second click inside window (same for custom recipes).
-- **Hover star (safe):** full-cell Hit uses Facepunch ColorBlock + **`assets/icons/star.png`** (Normal α0 / Highlighted α0.45). No FileStorage PNG (that AddUI-NRE'd).
-- Corner `AddFavStar` still toggles fav (yellow when on).
-- Removed always-on ghost `AddStarReveal`.
+## 0.4.21 — corner hover only
+User chose: star appears **only when hovering the star control** (not whole card).
+- Transparent full-cell `.Hit` (select)
+- Corner `AddFavStar`: Normal α0 / Highlighted visible; yellow if favorited
+- No ghost, no FileStorage, no full-cell star watermark
+- Double-click craft still **0.35s** + already selected (from 0.4.20)
 
-Research: Oxide/Facepunch CUI hover = Button `normalColor`/`highlightedColor` tinting the button’s own asset Sprite. Child/PNG atlas tricks are separate and broke clients here.
+## 0.4.20 (superseded visual)
+Had full-cell Hit star ColorBlock on card hover — reverted by request.
 
-VPS: 0.4.20.
+VPS: 0.4.21.

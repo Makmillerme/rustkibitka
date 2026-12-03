@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.20")]
+    [Info("CraftMenu", "rustkibitka", "0.4.21")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1573,8 +1573,7 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Full-cell select + hover-only star. Facepunch pattern: Button ColorBlock tints asset Sprite
-        /// (Normal α0 / Highlighted visible). No FileStorage — that AddUI-NRE'd. Square cell → clean star.
+        /// Full-cell select hit ABOVE the icon. Fully transparent — no hover graphic.
         /// </summary>
         private static void AddCardHit(CuiElementContainer ui, string cellName, int itemId)
         {
@@ -1587,14 +1586,11 @@ namespace Oxide.Plugins
                     new CuiButtonComponent
                     {
                         Command = "craftmenu.select " + itemId,
-                        Sprite = "assets/icons/star.png",
-                        Material = "assets/icons/iconmaterial.mat",
-                        NormalColor = "1 1 1 0",
-                        HighlightedColor = "1 1 1 0.45",
-                        PressedColor = "1 1 1 0.3",
-                        SelectedColor = "1 1 1 0",
-                        FadeDuration = 0.08f,
-                        ImageType = UnityEngine.UI.Image.Type.Simple
+                        NormalColor = "0 0 0 0",
+                        HighlightedColor = "0 0 0 0",
+                        PressedColor = "0 0 0 0",
+                        SelectedColor = "0 0 0 0",
+                        FadeDuration = 0.06f
                     },
                     Inset(0f)
                 }
@@ -1602,8 +1598,8 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Corner fav toggle above Hit. Yellow when favorited; else clear so card-hover star from Hit shows.
-        /// Click here only toggles favorites.
+        /// Corner fav star: appears only when the cursor is over this control (ColorBlock).
+        /// Yellow when favorited; otherwise Normal α0 / Highlighted visible. Click toggles fav.
         /// </summary>
         private static void AddFavStar(CuiElementContainer ui, string cellName, int itemId, bool isFav)
         {
@@ -1627,7 +1623,7 @@ namespace Oxide.Plugins
                         FadeDuration = 0.08f,
                         ImageType = UnityEngine.UI.Image.Type.Simple
                     },
-                    Corner(2f, 2f, 18f, false, true)
+                    Corner(3f, 3f, 16f, false, true)
                 }
             });
         }
@@ -1949,7 +1945,7 @@ namespace Oxide.Plugins
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
                     AddSelection(ui, cellName);
 
-                // Hover star = Hit ColorBlock + asset sprite; fav toggle = corner button on top.
+                // Transparent select hit; fav star appears only when hovering the corner control.
                 AddCardHit(ui, cellName, id);
                 AddFavStar(ui, cellName, id, isFav);
             }
