@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.0.0")]
+    [Info("Adm Panel", "Hazyava", "3.1.0")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -240,7 +240,7 @@ namespace Oxide.Plugins
         {
             if (player == null)
                 return;
-            _ui.Remove((ulong)player.userID);
+                _ui.Remove((ulong)player.userID);
             _back.Remove((ulong)player.userID);
         }
 
@@ -457,7 +457,7 @@ namespace Oxide.Plugins
                 case "surface":
                     LiftToSurface(player);
                     Notify(player, "Піднято на поверхню над твоєю позицією");
-                    return;
+                return;
 
                 case "back":
                     Vector3 back;
@@ -471,12 +471,12 @@ namespace Oxide.Plugins
                     {
                         Notify(player, "Немає куди повертатись: ще не було ТП з панелі");
                     }
-                    return;
+                return;
 
                 case "prod":
                     DestroyUi(player);
                     RunChat(player, "/prod");
-                    return;
+                return;
 
                 case "radarext":
                     RunChat(player, "/radar ext");
@@ -489,7 +489,7 @@ namespace Oxide.Plugins
                 case "radaronline":
                     RunChat(player, "/radar online");
                     Notify(player, "Radar: ящики лише онлайн-гравців — перемикнено (фільтр box)");
-                    return;
+                return;
                 case "radarbuildings":
                     RunChat(player, "/radar buildings");
                     Notify(player, "Radar: підписи будівель намальовано на ~60 с");
@@ -497,7 +497,7 @@ namespace Oxide.Plugins
                 case "radardrops":
                     RunChat(player, "/radar drops");
                     Notify(player, "Radar: предмети на землі намальовано на ~60 с");
-                    return;
+                return;
             }
         }
 
@@ -891,6 +891,7 @@ namespace Oxide.Plugins
         {
             new[] { "custom", "Наші предмети" },
             new[] { "Vehicles", "Техніка" },
+            new[] { "Npc", "НПС" },
             new[] { "Weapon", "Зброя" },
             new[] { "Ammunition", "Боєприпаси" },
             new[] { "Attire", "Одяг" },
@@ -1003,6 +1004,22 @@ namespace Oxide.Plugins
             new[] { "sled", "Санки", "assets/prefabs/misc/xmas/sled/sled.deployed.prefab", "sled", "4", "0", "" }
         };
 
+        // key, title, prefab, icon item shortname, distance (m), unused(0), hint — combat/event NPCs (not vehicles)
+        private static readonly string[][] NpcDefs =
+        {
+            new[] { "bradley", "Bradley APC", "assets/prefabs/npc/m2bradley/bradleyapc.prefab", "scrap", "15", "0", "AI танк. Спавниться перед тобою" },
+            new[] { "patrolheli", "Патрульний гелікоптер", "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab", "flare", "30", "0", "Патрульний гелікоптер над точкою спавну" },
+            new[] { "sci_roam", "Вчений (roam)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_patrol", "Вчений (patrol)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_heavy", "Вчений heavy", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_oilrig", "Вчений oil rig", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_cargo", "Вчений cargo", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_bradley", "Вчений bradley", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_bradley_hv", "Вчений bradley heavy", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_arena", "Вчений arena", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_arena.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_full", "Вчений full_any", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit", "4", "0", "" }
+        };
+
         // vehicle items that are covered by a tile of the «Техніка» tab (kept out of the other categories, still found by search)
         private static readonly HashSet<string> VehicleItems = new HashSet<string>
         {
@@ -1014,6 +1031,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<string, List<SpawnEntry>> _byCat = new Dictionary<string, List<SpawnEntry>>();
         private List<SpawnEntry> _vanillaAll = new List<SpawnEntry>();
         private List<SpawnEntry> _vehicles = new List<SpawnEntry>();
+        private List<SpawnEntry> _npcs = new List<SpawnEntry>();
 
         /// <summary>Every vanilla item of the game, grouped by its in-game category (built once).</summary>
         private void BuildVanilla()
@@ -1075,8 +1093,32 @@ namespace Oxide.Plugins
             }
             _vehicles = veh;
 
+            var npc = new List<SpawnEntry>();
+            for (int i = 0; i < NpcDefs.Length; i++)
+            {
+                string[] n = NpcDefs[i];
+                ItemDefinition icon = ItemManager.FindItemDefinition(n[3]);
+                float dist;
+                float.TryParse(n[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dist);
+                npc.Add(new SpawnEntry
+                {
+                    Id = "npc:" + n[0],
+                    Title = n[1],
+                    En = n[0],
+                    Shortname = n[0],
+                    ItemId = icon != null ? icon.itemid : 0,
+                    Category = "Npc",
+                    Prefab = n[2],
+                    Dist = dist,
+                    Water = false,
+                    Note = n[6]
+                });
+            }
+            _npcs = npc;
+
             _byCat.Clear();
             _byCat["Vehicles"] = veh;
+            _byCat["Npc"] = npc;
             for (int i = 0; i < all.Count; i++)
             {
                 if (VehicleItems.Contains(all[i].Shortname))
@@ -1106,6 +1148,9 @@ namespace Oxide.Plugins
                 for (int i = 0; i < _vehicles.Count; i++)
                     if (SpawnMatches(_vehicles[i], q))
                         res.Add(_vehicles[i]);
+                for (int i = 0; i < _npcs.Count; i++)
+                    if (SpawnMatches(_npcs[i], q))
+                        res.Add(_npcs[i]);
                 for (int i = 0; i < _vanillaAll.Count; i++)
                     if (SpawnMatches(_vanillaAll[i], q))
                         res.Add(_vanillaAll[i]);
@@ -1202,6 +1247,13 @@ namespace Oxide.Plugins
                         return _vehicles[i];
                 return null;
             }
+            if (id.StartsWith("npc:", StringComparison.Ordinal))
+            {
+                for (int i = 0; i < _npcs.Count; i++)
+                    if (_npcs[i].Id == id)
+                        return _npcs[i];
+                return null;
+            }
             if (id.StartsWith("item:", StringComparison.Ordinal))
             {
                 string sn = id.Substring(5);
@@ -1275,6 +1327,11 @@ namespace Oxide.Plugins
                 pos.y = Mathf.Max(ground, p.transform.position.y) + 0.8f;
             }
 
+            // Patrol heli needs air clearance above the aim point.
+            if (!string.IsNullOrEmpty(e.Prefab)
+                && e.Prefab.IndexOf("patrolhelicopter", StringComparison.OrdinalIgnoreCase) >= 0)
+                pos.y = ground + 45f;
+
             BaseEntity ent;
             try
             {
@@ -1282,7 +1339,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Vehicle spawn failed (" + e.Prefab + "): " + ex.Message);
+                PrintWarning("Prefab spawn failed (" + e.Prefab + "): " + ex.Message);
                 ent = null;
             }
 
@@ -1985,12 +2042,12 @@ namespace Oxide.Plugins
                 bool on = st.Tab == d[0];
                 float left = 16f + i * 172f;
                 string btn = Button(ui, bar, null, on ? ColTabOn : ColTabIdle, "admpanel.tab " + d[0],
-                    R("0 0", "0 1", left, 4f, left + 164f, 0f));
+                R("0 0", "0 1", left, 4f, left + 164f, 0f));
                 Sprite(ui, btn, d[2], on ? ColAccent : ColDim, R("0 0.5", "0 0.5", 14f, -9f, 32f, 9f));
                 Label(ui, btn, d[1], 14, FontBold, TextAnchor.MiddleLeft, on ? ColText : ColDim,
-                    R("0 0", "1 1", 42f, 0f, 0f, 0f));
-                if (on)
-                    Panel(ui, btn, null, ColAccent, R("0 0", "1 0", 0f, 0f, 0f, 3f));
+                R("0 0", "1 1", 42f, 0f, 0f, 0f));
+            if (on)
+                Panel(ui, btn, null, ColAccent, R("0 0", "1 0", 0f, 0f, 0f, 3f));
             }
         }
 

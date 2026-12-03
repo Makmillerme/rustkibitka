@@ -28,6 +28,6 @@
 
 **Дата:** 2026-12-03
 
-**Суть:** З адмін-панелі спавнити scientists, Bradley, patrol heli; опційно кіти на NPC. Helli-like combat bots — окремий довгий трек (BotReSpawn / custom AI), не змішувати з фазою A. Деталі: `mem:adm-npc-spawn-research-2026-12-03`.
+**Суть:** Вкладка «НПС» у спавнері (Bradley, patrol heli, scientists) — **фаза A зроблена** (AdmPanel 3.1.0). Далі: кіти на NPC (B); Helli-like боти (C).
 
-**Статус:** Відкладено (фаза A готова до впровадження за згодою). Road Bradleys (wipe-event) уже вимкнено плагіном `RoadBradleyGuard`.
+**Статус:** Фаза A готово. B/C відкладено.
