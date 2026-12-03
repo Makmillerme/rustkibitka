@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.27")]
+    [Info("CraftMenu", "rustkibitka", "0.4.28")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1721,16 +1721,31 @@ namespace Oxide.Plugins
             q.RemoveAt(index);
         }
 
+        /// <summary>Give crafted/refund items in vanilla-sized stacks (def.stackable), not one oversized stack.</summary>
         private void GiveOrDrop(BasePlayer player, int itemId, int amount, ulong skinId)
         {
-            Item item = ItemManager.CreateByItemID(itemId, amount, skinId);
-            if (item == null)
+            if (player == null || amount <= 0) return;
+
+            ItemDefinition def = ItemManager.FindItemDefinition(itemId);
+            int maxStack = def != null && def.stackable > 0 ? def.stackable : amount;
+            int left = amount;
+            int guard = 0;
+            while (left > 0 && guard++ < 256)
             {
-                player.ChatMessage("[Craft] Помилка видачі предмета.");
-                return;
+                int take = left > maxStack ? maxStack : left;
+                Item item = ItemManager.CreateByItemID(itemId, take, skinId);
+                if (item == null)
+                {
+                    player.ChatMessage("[Craft] Помилка видачі предмета.");
+                    return;
+                }
+                // Clamp if CreateByItemID ignored stackable on some builds.
+                if (item.amount > maxStack)
+                    item.amount = maxStack;
+                left -= item.amount;
+                if (!player.inventory.GiveItem(item))
+                    item.Drop(player.GetDropPosition(), player.GetDropVelocity());
             }
-            if (!player.inventory.GiveItem(item))
-                item.Drop(player.GetDropPosition(), player.GetDropVelocity());
         }
 
         #endregion
@@ -2909,20 +2924,31 @@ namespace Oxide.Plugins
         {
             CustomRecipe recipe = FindCustom(job.CustomKey);
             int left = Math.Max(1, job.ProduceAmount);
-            for (int guard = 0; left > 0 && guard < 30; guard++)
-            {
-                Item item = CreateCraftResult(recipe, job, left);
-                if (item == null)
-                {
-                    player.ChatMessage("[Craft] Помилка видачі предмета.");
-                    return;
-                }
 
-                int made = Mathf.Max(1, item.amount);
-                left -= made;
-                if (!player.inventory.GiveItem(item))
-                    item.Drop(player.GetDropPosition(), player.GetDropVelocity());
+            // API_Create may return one Item; still split by stackable when handing out.
+            if (recipe != null && !string.IsNullOrEmpty(recipe.ApiPlugin))
+            {
+                for (int guard = 0; left > 0 && guard < 64; guard++)
+                {
+                    ItemDefinition def = ItemManager.FindItemDefinition(job.ItemId);
+                    int maxStack = def != null && def.stackable > 0 ? def.stackable : left;
+                    int take = left > maxStack ? maxStack : left;
+                    Item item = CreateCraftResult(recipe, job, take);
+                    if (item == null)
+                    {
+                        player.ChatMessage("[Craft] Помилка видачі предмета.");
+                        return;
+                    }
+                    if (item.amount > maxStack)
+                        item.amount = maxStack;
+                    left -= Mathf.Max(1, item.amount);
+                    if (!player.inventory.GiveItem(item))
+                        item.Drop(player.GetDropPosition(), player.GetDropVelocity());
+                }
+                return;
             }
+
+            GiveOrDrop(player, job.ItemId, left, job.SkinId);
         }
 
         private Item CreateCraftResult(CustomRecipe recipe, CraftJob job, int amount)

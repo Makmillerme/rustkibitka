@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Stacks", "Hazyava", "1.1.2")]
-    [Description("Farm stacks: ores/smelted 5000; MF 1000; cloth 2000; fuels; components 50.")]
+    [Info("Stacks", "Hazyava", "1.1.3")]
+    [Description("Farm stacks: MF 5000; HQM+HQ ore 1000; cloth 2000; fuels; components 50.")]
     public class Stacks : RustPlugin
     {
         private Configuration _config;
@@ -21,10 +21,10 @@ namespace Oxide.Plugins
                 { "stones", 5000 },
                 { "metal.ore", 5000 },
                 { "sulfur.ore", 5000 },
-                { "hq.metal.ore", 5000 },
+                { "hq.metal.ore", 1000 },
                 { "cloth", 2000 },
-                { "metal.fragments", 1000 },
-                { "metal.refined", 5000 },
+                { "metal.fragments", 5000 },
+                { "metal.refined", 1000 },
                 { "sulfur", 5000 },
                 { "charcoal", 5000 },
                 { "lowgradefuel", 1000 },
@@ -69,9 +69,9 @@ namespace Oxide.Plugins
             // Always migrate these (do not leave stale values from older Stacks configs).
             ForceStack("metal.ore", 5000);
             ForceStack("sulfur.ore", 5000);
-            ForceStack("hq.metal.ore", 5000);
-            ForceStack("metal.refined", 5000);
-            ForceStack("metal.fragments", 1000);
+            ForceStack("hq.metal.ore", 1000);
+            ForceStack("metal.refined", 1000);
+            ForceStack("metal.fragments", 5000);
             ForceStack("cloth", 2000);
             ForceStack("lowgradefuel", 1000);
             ForceStack("crude.oil", 500);
@@ -102,8 +102,9 @@ namespace Oxide.Plugins
             }
 
             ApplyStacks();
-            Puts("Stacks v1.1.2: mf=" + StackOf("metal.fragments")
-                + " ore/refined=" + StackOf("metal.ore") + "/" + StackOf("metal.refined")
+            Puts("Stacks v1.1.3: mf=" + StackOf("metal.fragments")
+                + " hq.ore/refined=" + StackOf("hq.metal.ore") + "/" + StackOf("metal.refined")
+                + " metal.ore=" + StackOf("metal.ore")
                 + " lgf/crude/diesel=" + StackOf("lowgradefuel") + "/" + StackOf("crude.oil") + "/" + StackOf("diesel_barrel")
                 + " cloth=" + StackOf("cloth")
                 + " components=" + CountAppliedComponents() + "→" + _config.ComponentStack);

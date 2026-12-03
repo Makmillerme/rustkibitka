@@ -1,10 +1,10 @@
-# Stacks (farm resource stacks)
+# Stacks — **1.1.3**
 
-**Файл:** `plugins/rates/Stacks.cs` — **1.1.2**
+`plugins/rates/Stacks.cs`
 
-- Ores + metal.refined + sulfur + charcoal → 5000
-- metal.fragments → 1000; cloth → 2000
-- lowgradefuel → 1000; crude.oil → 500; diesel_barrel → 100
-- Components → 50 except vehicle.*
+- metal.fragments **5000**; metal.refined + hq.metal.ore **1000**
+- metal.ore/sulfur.ore/… **5000**; cloth **2000**
+- lowgradefuel **1000**; crude.oil **500**; diesel_barrel **100**
+- components 50 except vehicle.*
 
-Див. `mem:stacks-smelted-components-2026-12-03`.
+`mem:stacks-smelted-components-2026-12-03`
