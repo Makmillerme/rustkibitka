@@ -1,12 +1,9 @@
-# CraftMenu layout / selection sync (2026-12-03)
+# CraftMenu layout notes (2026-12-03)
 
-## 0.4.23
-- `LeftShift = 0`, delayed OpenUi after `togglecrafting`.
+## 0.4.30
+- **LeftShift = 70f** on `UiMain` OffsetMin/Max — весь блок меню зсунуто вліво (не FramePadLeft смуга).
+- FramePad лишається рівний 8.
 
-## 0.4.24
-- SyncSelectionToVisible on cat/search; PreferUsefulCategory; first-open rebuild; FramePadLeft 18.
+Раніше LeftShift=0 через підозру на clip cats; clip був race first-open. Якщо треба ще лівіше/правіше — крутити `LeftShift` (орієнтир gutter ~77px при MainW=1126).
 
-## 0.4.25
-- **Grid top-align:** `contentH = Max(viewH, needed)` знову. Без `>= viewH` клієнтський ScrollRect **центрує** короткий content — картки «по середині» замість зверху. Порожній низ панелі при малій кількості BP — норма (фіксована GridH), не скрол-пустота.
-
-VPS: Loaded CraftMenu v0.4.25.
+Див. також live-sync `mem:craftmenu-live-sync-2026-12-03`.
