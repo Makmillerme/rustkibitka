@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.12")]
+    [Info("CraftMenu", "rustkibitka", "0.4.13")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1561,14 +1561,35 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Vanilla-style fav star: hidden until hover when not favorited; yellow when favorited.
-        /// Drawn last on the cell so selection/veil do not steal the click.
+        /// Ghost star under the cell cover — becomes visible when the cover goes transparent on card hover.
+        /// </summary>
+        private static void AddStarReveal(CuiElementContainer ui, string cellName, int itemId)
+        {
+            ui.Add(new CuiElement
+            {
+                Parent = cellName,
+                Name = StarPrefix + itemId + ".Reveal",
+                Components =
+                {
+                    new CuiImageComponent
+                    {
+                        Sprite = "assets/icons/star.png",
+                        Material = "assets/icons/iconmaterial.mat",
+                        Color = "1 1 1 0.95"
+                    },
+                    Corner(3f, 3f, 16f, false, true)
+                }
+            });
+        }
+
+        /// <summary>
+        /// Clickable fav star on top. Yellow when favorited; invisible when not (reveal shows on card hover).
+        /// Only this control toggles favorites — selecting the card does not.
         /// </summary>
         private static void AddFavStar(CuiElementContainer ui, string cellName, int itemId, bool isFav)
         {
-            // Transparent when idle (not fav); appears on hover. Favorited stays yellow.
             string normal = isFav ? ColStar : "1 1 1 0";
-            string hover = isFav ? "1 0.92 0.45 1" : "1 1 1 0.92";
+            string hover = isFav ? "1 0.92 0.45 1" : "1 1 1 0.95";
             ui.Add(new CuiElement
             {
                 Parent = cellName,
@@ -1898,17 +1919,38 @@ namespace Oxide.Plugins
 
                 ItemBlueprint bp = entry.Bp;
                 int id = bp.targetItem.itemid;
-                string cellName = Button(ui, scroll, CellPrefix + id, ColCell, "craftmenu.select " + id, TL(x, y, cell, cell));
+                bool isFav = favs.Contains(id);
+                // Panel cell: reveal star under cover → cover clears on hover → star appears for whole card.
+                string cellName = Panel(ui, scroll, CellPrefix + id, ColCell, TL(x, y, cell, cell));
+                AddStarReveal(ui, cellName, id);
+                // Opaque until hover; click selects. Does not toggle favorite.
+                ui.Add(new CuiElement
+                {
+                    Parent = cellName,
+                    Name = CellPrefix + id + ".Hit",
+                    Components =
+                    {
+                        new CuiButtonComponent
+                        {
+                            Command = "craftmenu.select " + id,
+                            NormalColor = ColCell,
+                            HighlightedColor = "0 0 0 0",
+                            PressedColor = "0 0 0 0",
+                            SelectedColor = "0 0 0 0",
+                            FadeDuration = 0.06f
+                        },
+                        Inset(0f)
+                    }
+                });
                 Icon(ui, cellName, id, 0UL, Inset(cell * 0.1f));
-                // Learned but not enough resources: grey veil over the skin.
                 if (!entry.Can)
                     Panel(ui, cellName, null, ColVeil, Inset(0f));
                 if (bp.amountToCreate > 1)
                     Label(ui, cellName, "x" + bp.amountToCreate, 10, FontBold, TextAnchor.LowerRight, ColDim, Inset(4f));
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
                     AddSelection(ui, cellName);
-                // Star last — above veil/selection so hover+click work like vanilla.
-                AddFavStar(ui, cellName, id, favs.Contains(id));
+                // Clickable star on top — fav only when this is clicked.
+                AddFavStar(ui, cellName, id, isFav);
             }
 
             CommitPanel(player, ui, ref st.GridName, name);
@@ -2575,13 +2617,17 @@ namespace Oxide.Plugins
             string iconBox = Panel(ui, h, null, ColCell, TL(12f, 12f, 104f, 104f));
             Icon(ui, iconBox, def.itemid, st.SkinId, Inset(8f));
 
-            Label(ui, h, GetDisplayName(def).ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText, TL(128f, 10f, RightW - 250f, 36f));
+            // Same 12px inset as the left icon box; button width hugs icon+label (no empty right pad).
+            const float favPad = 12f;
+            const float favW = 88f;
+            Label(ui, h, GetDisplayName(def).ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText,
+                TL(128f, 10f, RightW - favPad - favW - 128f - 8f, 36f));
 
             bool fav = IsFavorite(player, def.itemid);
-            // Shifted right into the old close-button slot (no X).
-            string favBtn = Button(ui, h, null, fav ? "0.45 0.38 0.14 0.7" : ColBtn, "craftmenu.fav " + def.itemid, TL(RightW - 116f, 10f, 104f, 26f));
-            Sprite(ui, favBtn, "assets/icons/star.png", fav ? ColStar : ColDim, TL(6f, 5f, 16f, 16f));
-            Label(ui, favBtn, "УЛЮБЛЕНЕ", 11, FontBold, TextAnchor.MiddleLeft, fav ? ColText : ColDim, TL(26f, 0f, 76f, 26f));
+            string favBtn = Button(ui, h, null, fav ? "0.45 0.38 0.14 0.7" : ColBtn, "craftmenu.fav " + def.itemid,
+                TL(RightW - favPad - favW, 10f, favW, 26f));
+            Sprite(ui, favBtn, "assets/icons/star.png", fav ? ColStar : ColDim, TL(8f, 5f, 14f, 16f));
+            Label(ui, favBtn, "УЛЮБЛЕНЕ", 11, FontBold, TextAnchor.MiddleLeft, fav ? ColText : ColDim, TL(26f, 0f, favW - 34f, 26f));
 
             string timeBox = Panel(ui, h, null, ColRow, TL(128f, 52f, 100f, 26f));
             Sprite(ui, timeBox, "assets/icons/stopwatch.png", ColDim, TL(6f, 5f, 16f, 16f));
