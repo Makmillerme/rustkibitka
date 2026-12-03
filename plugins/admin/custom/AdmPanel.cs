@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.2.0")]
+    [Info("Adm Panel", "Hazyava", "3.2.1")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -99,8 +99,8 @@ namespace Oxide.Plugins
             public int Qty = 1;
             public bool Vision;
             public bool Remove;
-            public bool Creative = true;
-            public bool Bow = true;
+            public bool Creative;
+            public bool Bow;
             public bool Open;
 
             // double-buffer bookkeeping: logical layer name -> name currently alive on the client
@@ -531,9 +531,13 @@ namespace Oxide.Plugins
             UiState st = GetUi(player);
             st.Vision = false;
             st.Remove = false;
-            st.Creative = true;
-            st.Bow = true;
+            st.Creative = false;
+            st.Bow = false;
             st.Confirm = null;
+            if (BowRockets != null && BowRockets.IsLoaded)
+                BowRockets.Call("SetSessionBow", (ulong)player.userID, false);
+            if (AdmCreative != null && AdmCreative.IsLoaded)
+                AdmCreative.Call("ClearFor", player);
         }
 
         private void ToggleCombat(BasePlayer player, string key)
@@ -1021,7 +1025,7 @@ namespace Oxide.Plugins
         // key, title (UA), prefab, icon item shortname, distance (m), unused(0), hint
         private static readonly string[][] NpcDefs =
         {
-            new[] { "playerbot", "Кастомний бот (гравець)", "assets/prefabs/player/player.prefab", "hoodie", "3", "0", "HazyavaBot: інвентар як у гравця. /bot spawn" },
+            new[] { "playerbot", "Бот (гравець)", "assets/prefabs/player/player.prefab", "hoodie", "3", "0", "HazyavaBot: інвентар як у гравця. /bot spawn" },
             new[] { "bradley", "Бредлі", "assets/prefabs/npc/m2bradley/bradleyapc.prefab", "ammo.rocket.hv", "15", "0", "Бойовий танк AI" },
             new[] { "patrolheli", "Патрульний гелікоптер", "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab", "flare", "20", "0", "Спавниться в повітрі над тобою" },
             new[] { "ch47sci", "Чинук з вченими", "assets/prefabs/npc/ch47/ch47scientists.entity.prefab", "scraptransportheli", "25", "0", "Івент-чінук з екіпажем" },

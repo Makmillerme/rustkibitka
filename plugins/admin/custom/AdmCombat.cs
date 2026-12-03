@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Combat", "Hazyava", "1.1.0")]
+    [Info("Adm Combat", "Hazyava", "1.1.1")]
     [Description("God, ammo, NPC ignore, unbreakable weapons while AdmTool /at ON")]
     public class AdmCombat : RustPlugin
     {
@@ -18,10 +18,11 @@ namespace Oxide.Plugins
 
         private class CombatFlags
         {
-            public bool God = true;
-            public bool Ammo = true;
-            public bool Unbreakable = true;
-            public bool BotsIgnore = true;
+            // All OFF until toggled in /admin (session ON alone grants no combat cheats).
+            public bool God;
+            public bool Ammo;
+            public bool Unbreakable;
+            public bool BotsIgnore;
         }
 
         private Configuration _config;

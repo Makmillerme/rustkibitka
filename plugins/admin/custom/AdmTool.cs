@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Tool", "Hazyava", "1.8.1")]
+    [Info("Adm Tool", "Hazyava", "1.8.2")]
     [Description("Admin session core: perms + panel-only command gate (typed admin commands are refused)")]
     public class AdmTool : RustPlugin
     {
@@ -414,8 +414,10 @@ namespace Oxide.Plugins
             else
                 _active.Remove(uid);
 
-            NotifyBowPlugin(uid, on);
+            // Bow / combat / creative / safe-zone weapons: always start OFF; enable only via /admin toggles.
+            NotifyBowPlugin(uid, false);
             try { AdmCombat?.Call("OnAdmSession", uid, on); } catch { /* ignore */ }
+            SetSafeWeapons(player, false);
 
             if (on)
             {
@@ -425,24 +427,16 @@ namespace Oxide.Plugins
                 timer.Once(3f, () => { if (IsActive(player)) GrantAdminSessionPerms(player); });
                 player.health = player.MaxHealth();
                 ClearAdminDebuffs(player);
+                CallCreativeClear(player);
 
-                bool bowPlugin = BowRockets != null && BowRockets.IsLoaded;
                 player.ChatMessage(
-                    "AdmTool: сесія ON — Vanish / Remove / Radar і панель /admin");
-                player.ChatMessage(
-                    "detail: combat=AdmCombat creative=AdmCreative bow="
-                    + (bowPlugin ? "BowRockets" : "AdmCombat fallback"));
-
-                CallCreativeApply(player);
+                    "AdmTool: сесія ON — тулзи в /admin; god/creative/bow/safeweapons за замовчуванням ВИМКНЕНІ");
             }
             else
             {
                 EnsureNormalPlayerMode(player, announce: false);
                 player.ChatMessage("AdmTool: сесія OFF — звичайний гравець. Увімкнути: перемикач «Адмін-сесія» в /admin");
             }
-
-            // Weapons in safe zones: ON together with the session, OFF with it.
-            SetSafeWeapons(player, on);
         }
 
         // Admins whose session lets them hold weapons inside safe zones.
