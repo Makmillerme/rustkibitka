@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.1.5")]
+    [Info("Adm Panel", "Hazyava", "3.1.6")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -1487,10 +1487,14 @@ namespace Oxide.Plugins
             if (attacker == null || info == null || info.HitEntity == null)
                 return null;
 
-            NPCShopKeeper shop = info.HitEntity as NPCShopKeeper;
-            if (shop == null || shop.net == null)
+            NPCPlayer npc = info.HitEntity as NPCPlayer;
+            if (npc == null || npc.net == null)
                 return null;
-            if (!_adminSpawnedNpcs.Contains(shop.net.ID.Value))
+            if (!_adminSpawnedNpcs.Contains(npc.net.ID.Value))
+                return null;
+
+            // Combat HumanNPC (scientists, bandit guards, dwellers) already take vanilla damage.
+            if (npc is HumanNPC)
                 return null;
 
             float dmg = info.damageTypes != null ? info.damageTypes.Total() : 0f;
@@ -1499,14 +1503,14 @@ namespace Oxide.Plugins
 
             try
             {
-                shop.Hurt(dmg, Rust.DamageType.Bullet, attacker, false);
+                // Mission/shop/vendor NPCs ignore OnAttacked — apply raw Hurt.
+                npc.Hurt(dmg, Rust.DamageType.Bullet, attacker, false);
             }
             catch (Exception ex)
             {
-                PrintWarning("Admin shopkeeper Hurt failed: " + ex.Message);
+                PrintWarning("Admin talking-NPC Hurt failed: " + ex.Message);
             }
 
-            // Cancel vanilla path (it typically applies no damage to talking/shop NPCs).
             return true;
         }
 
