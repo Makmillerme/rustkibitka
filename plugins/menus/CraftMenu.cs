@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.28")]
+    [Info("CraftMenu", "rustkibitka", "0.4.29")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1518,6 +1518,7 @@ namespace Oxide.Plugins
         private float CraftSeconds(BasePlayer player, ItemBlueprint bp)
         {
             if (bp == null) return 0f;
+            if (FreeCraftOn(player)) return 0f;
             try
             {
                 return ItemCrafter.GetScaledDuration(bp, (float)GetWorkbenchLevel(player), false);
@@ -1564,8 +1565,16 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            int produceEach = bp.amountToCreate > 0 ? bp.amountToCreate : 1;
+
+            // AdmCreative free craft: instant — no queue / craft time.
+            if (free)
+            {
+                GiveOrDrop(player, bp.targetItem.itemid, produceEach * count, skinId);
+                return true;
+            }
+
             float timeEach = Mathf.Max(0.1f, CraftSeconds(player, bp));
-            if (free) timeEach = Mathf.Min(timeEach, 0.15f);
             List<CraftJob> queue = GetQueue(player);
             float queued = queue.Sum(j => j.Remaining);
             if (_config.MaxQueueSeconds > 0f && queued + timeEach * count > _config.MaxQueueSeconds)
@@ -1575,26 +1584,22 @@ namespace Oxide.Plugins
             }
 
             var refund = new List<ItemAmountSnapshot>();
-            if (!free)
+            foreach (ItemAmount ia in bp.ingredients)
             {
-                foreach (ItemAmount ia in bp.ingredients)
+                if (ia?.itemDef == null) continue;
+                int need = Mathf.CeilToInt(ia.amount) * count;
+                int taken = player.inventory.Take(null, ia.itemDef.itemid, need);
+                if (taken < need)
                 {
-                    if (ia?.itemDef == null) continue;
-                    int need = Mathf.CeilToInt(ia.amount) * count;
-                    int taken = player.inventory.Take(null, ia.itemDef.itemid, need);
-                    if (taken < need)
-                    {
-                        foreach (var snap in refund)
-                            GiveOrDrop(player, snap.ItemId, snap.Amount, snap.SkinId);
-                        if (taken > 0) GiveOrDrop(player, ia.itemDef.itemid, taken, 0UL);
-                        player.ChatMessage("[Craft] Не вдалося забрати інгредієнти.");
-                        return false;
-                    }
-                    refund.Add(new ItemAmountSnapshot { ItemId = ia.itemDef.itemid, Amount = need });
+                    foreach (var snap in refund)
+                        GiveOrDrop(player, snap.ItemId, snap.Amount, snap.SkinId);
+                    if (taken > 0) GiveOrDrop(player, ia.itemDef.itemid, taken, 0UL);
+                    player.ChatMessage("[Craft] Не вдалося забрати інгредієнти.");
+                    return false;
                 }
+                refund.Add(new ItemAmountSnapshot { ItemId = ia.itemDef.itemid, Amount = need });
             }
 
-            int produceEach = bp.amountToCreate > 0 ? bp.amountToCreate : 1;
             queue.Add(new CraftJob
             {
                 ItemId = bp.targetItem.itemid,
@@ -2876,8 +2881,22 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            int produce = Math.Max(1, recipe.Amount) * count;
+
+            // AdmCreative free craft: instant — no queue / craft time.
+            if (free)
+            {
+                GiveCustom(player, new CraftJob
+                {
+                    ItemId = recipe.ItemId,
+                    SkinId = recipe.SkinId,
+                    CustomKey = recipe.Key,
+                    ProduceAmount = produce
+                });
+                return true;
+            }
+
             float timeEach = Mathf.Max(0.1f, recipe.Time);
-            if (free) timeEach = Mathf.Min(timeEach, 0.15f);
             List<CraftJob> queue = GetQueue(player);
             float queued = queue.Sum(j => j.Remaining);
             if (_config.MaxQueueSeconds > 0f && queued + timeEach * count > _config.MaxQueueSeconds)
@@ -2887,23 +2906,20 @@ namespace Oxide.Plugins
             }
 
             var refund = new List<ItemAmountSnapshot>();
-            if (!free)
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
             {
-                for (int i = 0; i < recipe.Ingredients.Count; i++)
+                CustomIngredient ing = recipe.Ingredients[i];
+                int need = ing.Amount * count;
+                int taken = TakeSkinned(player, ing.ItemId, ing.SkinId, need, ing.StrictSkin);
+                if (taken < need)
                 {
-                    CustomIngredient ing = recipe.Ingredients[i];
-                    int need = ing.Amount * count;
-                    int taken = TakeSkinned(player, ing.ItemId, ing.SkinId, need, ing.StrictSkin);
-                    if (taken < need)
-                    {
-                        foreach (var snap in refund)
-                            GiveOrDrop(player, snap.ItemId, snap.Amount, snap.SkinId);
-                        if (taken > 0) GiveOrDrop(player, ing.ItemId, taken, ing.SkinId);
-                        player.ChatMessage("[Craft] Не вдалося забрати інгредієнти.");
-                        return false;
-                    }
-                    refund.Add(new ItemAmountSnapshot { ItemId = ing.ItemId, SkinId = ing.SkinId, Amount = need });
+                    foreach (var snap in refund)
+                        GiveOrDrop(player, snap.ItemId, snap.Amount, snap.SkinId);
+                    if (taken > 0) GiveOrDrop(player, ing.ItemId, taken, ing.SkinId);
+                    player.ChatMessage("[Craft] Не вдалося забрати інгредієнти.");
+                    return false;
                 }
+                refund.Add(new ItemAmountSnapshot { ItemId = ing.ItemId, SkinId = ing.SkinId, Amount = need });
             }
 
             queue.Add(new CraftJob
@@ -2911,7 +2927,7 @@ namespace Oxide.Plugins
                 ItemId = recipe.ItemId,
                 SkinId = recipe.SkinId,
                 CustomKey = recipe.Key,
-                ProduceAmount = Math.Max(1, recipe.Amount) * count,
+                ProduceAmount = produce,
                 Remaining = timeEach * count,
                 Total = timeEach * count,
                 Refund = refund
@@ -3038,15 +3054,15 @@ namespace Oxide.Plugins
             RecipeIcon(ui, iconBox, recipe, Inset(8f));
             Label(ui, h, (recipe.Name ?? "Селітра").ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText, TL(128f, 10f, RightW - 140f, 36f));
 
+            bool free = FreeCraftOn(player);
             string timeBox = Panel(ui, h, null, ColRow, TL(128f, 52f, 100f, 26f));
             Sprite(ui, timeBox, "assets/icons/stopwatch.png", ColDim, TL(6f, 5f, 16f, 16f));
-            Label(ui, timeBox, Seconds(recipe.Time) + " СЕК", 13, FontBold, TextAnchor.MiddleLeft, ColText, TL(28f, 0f, 70f, 26f));
+            Label(ui, timeBox, Seconds(free ? 0f : recipe.Time) + " СЕК", 13, FontBold, TextAnchor.MiddleLeft, ColText, TL(28f, 0f, 70f, 26f));
             string amountBox = Panel(ui, h, null, ColRow, TL(234f, 52f, 64f, 26f));
             Label(ui, amountBox, "+" + Math.Max(1, recipe.Amount), 13, FontBold, TextAnchor.MiddleCenter, ColText, Inset(0f));
 
             int wbNeed = recipe.Workbench;
             int wbHave = GetWorkbenchLevel(player);
-            bool free = FreeCraftOn(player);
             bool wbLow = !free && wbNeed > 0 && wbHave < wbNeed;
             if (wbNeed > 0)
             {
