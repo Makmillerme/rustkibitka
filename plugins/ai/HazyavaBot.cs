@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.1.2")]
+    [Info("Hazyava Bot", "Hazyava", "0.1.3")]
     [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
     public class HazyavaBot : RustPlugin
     {
@@ -119,7 +119,8 @@ namespace Oxide.Plugins
             BaseEntity ent;
             try
             {
-                ent = GameManager.server.CreateEntity(Prefab, pos, rot, true);
+                // startActive:false — avoids double-register in visibility/player ListHashSet on Spawn().
+                ent = GameManager.server.CreateEntity(Prefab, pos, rot, false);
             }
             catch (Exception ex)
             {
@@ -136,17 +137,18 @@ namespace Oxide.Plugins
                 return null;
             }
 
+            bot.enableSaving = false;
+            DetachFromPlayerLists(bot);
+
+            // Pattern used by working kit/temp player spawns: Spawn, then stamp identity.
+            // Setting userID before Spawn often hits ListHashSet.Add duplicate (Name[userid]).
             try
             {
-                bot.userID = id;
-                bot.UserIDString = id.ToString();
-                bot.displayName = name;
-                bot.enableSaving = false;
                 bot.Spawn();
             }
             catch (Exception ex)
             {
-                PrintWarning("Bot Spawn failed id=" + id + ": " + ex.Message);
+                PrintWarning("Bot Spawn (pass1) failed: " + ex.Message);
                 try { bot.Kill(); } catch { /* ignore */ }
                 PurgePlayerId(id);
                 return null;
@@ -154,6 +156,10 @@ namespace Oxide.Plugins
 
             try
             {
+                bot.userID = id;
+                bot.UserIDString = id.ToString();
+                bot.displayName = name;
+                bot.enableSaving = false;
                 bot.InitializeHealth(100f, 100f);
                 bot.health = 100f;
                 if (bot.inventory != null)
@@ -169,11 +175,22 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 PrintWarning("Bot post-init: " + ex.Message);
+                try { bot.Kill(); } catch { /* ignore */ }
+                PurgePlayerId(id);
+                return null;
             }
 
             _bots.Add(id);
             Puts("Spawned player-bot «" + bot.displayName + "» id=" + id + " at " + bot.transform.position);
             return bot;
+        }
+
+        private static void DetachFromPlayerLists(BasePlayer bot)
+        {
+            if (bot == null)
+                return;
+            try { BasePlayer.sleepingPlayerList.Remove(bot); } catch { /* ignore */ }
+            try { BasePlayer.activePlayerList.Remove(bot); } catch { /* ignore */ }
         }
 
         private ulong AllocBotId()
@@ -197,6 +214,16 @@ namespace Oxide.Plugins
             BasePlayer p = BasePlayer.FindByID(id) ?? BasePlayer.FindSleeping(id);
             if (p != null)
                 return p;
+            foreach (BasePlayer bp in BasePlayer.sleepingPlayerList)
+            {
+                if (bp != null && (ulong)bp.userID == id)
+                    return bp;
+            }
+            foreach (BasePlayer bp in BasePlayer.activePlayerList)
+            {
+                if (bp != null && (ulong)bp.userID == id)
+                    return bp;
+            }
             foreach (BasePlayer bp in BasePlayer.allPlayerList)
             {
                 if (bp != null && (ulong)bp.userID == id)
@@ -207,9 +234,13 @@ namespace Oxide.Plugins
 
         private void PurgePlayerId(ulong id)
         {
-            BasePlayer existing = FindAnyPlayer(id);
-            if (existing != null && !existing.IsDestroyed)
+            // Multiple passes: Find* + list scans (failed Spawn can leave ListHashSet ghosts).
+            for (int pass = 0; pass < 3; pass++)
             {
+                BasePlayer existing = FindAnyPlayer(id);
+                if (existing == null || existing.IsDestroyed)
+                    break;
+                DetachFromPlayerLists(existing);
                 try { existing.Kill(); } catch { /* ignore */ }
             }
             _bots.Remove(id);
@@ -219,16 +250,25 @@ namespace Oxide.Plugins
         {
             int n = 0;
             List<BasePlayer> victims = new List<BasePlayer>();
-            foreach (BasePlayer bp in BasePlayer.allPlayerList)
+            void consider(BasePlayer bp)
             {
                 if (bp == null || bp.IsDestroyed || bp.IsConnected)
-                    continue;
+                    return;
                 ulong id = (ulong)bp.userID;
-                if (id >= BotIdMin && id <= BotIdMax)
+                if (id >= BotIdMin && id <= BotIdMax && !victims.Contains(bp))
                     victims.Add(bp);
             }
+
+            foreach (BasePlayer bp in BasePlayer.allPlayerList)
+                consider(bp);
+            foreach (BasePlayer bp in BasePlayer.sleepingPlayerList)
+                consider(bp);
+            foreach (BasePlayer bp in BasePlayer.activePlayerList)
+                consider(bp);
+
             for (int i = 0; i < victims.Count; i++)
             {
+                DetachFromPlayerLists(victims[i]);
                 try { victims[i].Kill(); n++; } catch { /* ignore */ }
             }
             if (n > 0)
@@ -243,6 +283,7 @@ namespace Oxide.Plugins
                 BasePlayer bot = FindAnyPlayer(id);
                 if (bot != null && !bot.IsDestroyed)
                 {
+                    DetachFromPlayerLists(bot);
                     try { bot.Kill(); n++; } catch { /* ignore */ }
                 }
                 _bots.Remove(id);

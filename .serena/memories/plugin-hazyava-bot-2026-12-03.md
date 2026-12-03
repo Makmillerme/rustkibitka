@@ -1,8 +1,11 @@
 # HazyavaBot (plugins/ai)
 
-## Version 0.1.2
-- Fixes Spawn duplicate-key: purge orphan sleeper IDs in `90000000000000000+` before Spawn; try/catch Kill on failure; randomize next id.
+## Version 0.1.3
+- Spawn order: `CreateEntity(..., startActive:false)` → `Spawn()` → then stamp `userID` / `displayName` (avoids ListHashSet duplicate `Name[userid]`).
+- Detach from `sleepingPlayerList` / `activePlayerList` before Kill/Spawn; purge scans all three lists.
 - `/bot spawn`, `/bot kill`, AdmPanel tile «Бот (гравець)»
 
-## Admin defaults (related)
-AdmTool 1.8.2 / AdmCombat 1.1.1 / AdmPanel 3.2.1: session ON no longer auto-enables god/creative/bow/safeweapons — all OFF until toggled.
+## Admin defaults OFF (2026-12-03)
+- **AdmCreative 1.4.0**: opt-in `_creativeOn` (was opt-out `_freeOff`). Session alone ≠ free craft/build/CreativeMode. No auto-Apply after reload.
+- **AdmTool 1.8.3**: `OnPlayerRespawned` no longer re-enables creative/safeweapons.
+- AdmCombat flags + AdmPanel ToggleMaster still reset OFF on session ON.

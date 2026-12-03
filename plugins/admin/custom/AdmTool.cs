@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Tool", "Hazyava", "1.8.2")]
+    [Info("Adm Tool", "Hazyava", "1.8.3")]
     [Description("Admin session core: perms + panel-only command gate (typed admin commands are refused)")]
     public class AdmTool : RustPlugin
     {
@@ -149,7 +149,7 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            Puts("AdmTool v1.8.0: admin session is toggled in /admin panel; typed admin commands are refused");
+            Puts("AdmTool v1.8.3: session ON leaves god/creative/bow/safeweapons OFF until toggled");
             timer.Every(0.4f, SafeWeaponsTick);
             foreach (BasePlayer p in BasePlayer.activePlayerList)
                 EnsureNormalPlayerMode(p, announce: false);
@@ -178,15 +178,9 @@ namespace Oxide.Plugins
 
         private void OnPlayerRespawned(BasePlayer player)
         {
-            if (IsActive(player))
-            {
-                CallCreativeApply(player);
-                NextTick(() => SetSafeWeapons(player, true));
-            }
-            else
-            {
+            // Session ON must NOT re-enable creative/safeweapons — only explicit /admin toggles.
+            if (!IsActive(player))
                 EnsureNormalPlayerMode(player, announce: false);
-            }
 
             if (_config.RescueOnConnect && IsServerAdmin(player))
                 NextTick(() => RescueFromTerrain(player, false));

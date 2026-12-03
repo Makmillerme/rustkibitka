@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Creative", "Hazyava", "1.3.0")]
+    [Info("Adm Creative", "Hazyava", "1.4.0")]
     [Description("Creative mode, free craft/build while AdmTool /at ON")]
     public class AdmCreative : RustPlugin
     {
@@ -12,8 +12,8 @@ namespace Oxide.Plugins
 
         private Configuration _config;
 
-        // admins who switched free craft/build off in the panel (session stays on)
-        private readonly System.Collections.Generic.HashSet<ulong> _freeOff = new System.Collections.Generic.HashSet<ulong>();
+        // Opt-in only: Creative/free craft/build stay OFF until /admin toggle calls ApplyFor.
+        private readonly System.Collections.Generic.HashSet<ulong> _creativeOn = new System.Collections.Generic.HashSet<ulong>();
 
         private class Configuration
         {
@@ -60,17 +60,8 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             EnsureCreativeConVars();
-            Puts("AdmCreative: free craft/build when AdmTool /at ON");
-            // After reload, re-apply CreativeMode for admins who already have /at on.
-            NextTick(() =>
-            {
-                foreach (BasePlayer player in BasePlayer.activePlayerList)
-                {
-                    if (player == null || player.IsDestroyed) continue;
-                    if (IsSessionActive(player) && IsServerAdmin(player) && !_freeOff.Contains((ulong)player.userID))
-                        ApplyFor(player);
-                }
-            });
+            Puts("AdmCreative v1.4.0: creative/free craft OFF until /admin toggle (opt-in)");
+            // Do not auto-Apply after reload — session alone must not grant creative.
         }
 
         /// <summary>API via Plugin.Call from AdmTool.</summary>
@@ -79,7 +70,7 @@ namespace Oxide.Plugins
             if (player == null || player.IsDestroyed || !IsServerAdmin(player) || !IsSessionActive(player))
                 return;
 
-            _freeOff.Remove((ulong)player.userID);
+            _creativeOn.Add((ulong)player.userID);
 
             if (_config.AdminAlwaysUnlockAll)
                 UnlockAllBlueprints(player);
@@ -110,7 +101,7 @@ namespace Oxide.Plugins
             if (player == null || !IsServerAdmin(player))
                 return;
 
-            _freeOff.Add((ulong)player.userID);
+            _creativeOn.Remove((ulong)player.userID);
             SetCreativeMode(player, false);
         }
 
@@ -249,18 +240,18 @@ namespace Oxide.Plugins
 
         private bool ShouldFreeCraft(BasePlayer player)
         {
-            if (player == null || !IsSessionActive(player) || _freeOff.Contains((ulong)player.userID))
+            if (player == null || !IsSessionActive(player) || !IsServerAdmin(player))
                 return false;
-            if (_config.AdminAlwaysFreeCraft && IsServerAdmin(player))
-                return true;
-            return _config.FreeCraft;
+            if (!_creativeOn.Contains((ulong)player.userID))
+                return false;
+            return _config.FreeCraft || _config.AdminAlwaysFreeCraft;
         }
 
         private bool ShouldFreeBuild(BasePlayer player)
         {
-            if (!_config.FreeBuild || player == null || !IsSessionActive(player) || _freeOff.Contains((ulong)player.userID))
+            if (!_config.FreeBuild || player == null || !IsSessionActive(player) || !IsServerAdmin(player))
                 return false;
-            return IsServerAdmin(player);
+            return _creativeOn.Contains((ulong)player.userID);
         }
 
         private object CanAffordToPlace(BasePlayer player, Planner planner, Construction construction)
@@ -320,10 +311,8 @@ namespace Oxide.Plugins
 
             BasePlayer player = playerBlueprints.GetComponent<BasePlayer>()
                                ?? playerBlueprints.baseEntity as BasePlayer;
-            if (!IsServerAdmin(player) || !IsSessionActive(player))
-                return null;
-
-            if (!_config.AdminAlwaysUnlockAll && !ShouldFreeCraft(player))
+            // Free craft only after explicit Creative toggle (ApplyFor), not from session alone.
+            if (!ShouldFreeCraft(player))
                 return null;
 
             return true;
