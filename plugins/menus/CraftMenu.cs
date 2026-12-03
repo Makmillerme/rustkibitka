@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.10")]
+    [Info("CraftMenu", "rustkibitka", "0.4.11")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -261,7 +261,6 @@ namespace Oxide.Plugins
 
             cmd.AddChatCommand(_config.ChatCommand, this, nameof(CmdCraft));
             cmd.AddChatCommand("craftmenu", this, nameof(CmdCraft));
-            cmd.AddConsoleCommand("craftmenu.close", this, nameof(CmdClose));
             cmd.AddConsoleCommand("craftmenu.cat", this, nameof(CmdCat));
             cmd.AddConsoleCommand("craftmenu.select", this, nameof(CmdSelect));
             cmd.AddConsoleCommand("craftmenu.custom", this, nameof(CmdCustom));
@@ -322,7 +321,7 @@ namespace Oxide.Plugins
         private void MaybeTip(BasePlayer player)
         {
             if (!_config.ShowBindTip || player == null || !_tipShown.Add(player.userID)) return;
-            player.ChatMessage("[Craft] Q відкриває наше меню крафту. Закрити — Q або хрестик. Також /" + _config.ChatCommand);
+            player.ChatMessage("[Craft] Q відкриває наше меню крафту. Закрити — знову Q. Також /" + _config.ChatCommand);
         }
 
         private void OnPluginLoaded(Plugin plugin)
@@ -854,25 +853,6 @@ namespace Oxide.Plugins
         }
 
         private bool IsOpen(BasePlayer player) => player != null && _open.Contains(player.userID);
-
-        private void CmdClose(ConsoleSystem.Arg arg)
-        {
-            BasePlayer player = arg.Player();
-            if (player == null) return;
-            // Menu lives on Crafting layer — close the whole craft screen (ours + native).
-            // Do NOT CloseUi/DestroyUi first: that peels off our overlay and leaves native craft open.
-            player.SendConsoleCommand("inventory.togglecrafting");
-            _open.Remove(player.userID);
-            StopBenchWatch(player.userID);
-            // Wait until the client has closed + wiped Crafting CUI, then plant menu for next Q.
-            ulong id = player.userID;
-            timer.Once(0.9f, () =>
-            {
-                BasePlayer p = BasePlayer.FindByID(id);
-                if (p != null && p.IsConnected && CanUseMenu(p))
-                    OpenUi(p);
-            });
-        }
 
         private void CmdCat(ConsoleSystem.Arg arg)
         {
@@ -2455,8 +2435,7 @@ namespace Oxide.Plugins
             string h = Panel(ui, detail, detail + ".H", ColSection, TL(0f, 0f, RightW, HeaderH));
             string iconBox = Panel(ui, h, null, ColCell, TL(12f, 12f, 104f, 104f));
             RecipeIcon(ui, iconBox, recipe, Inset(8f));
-            Label(ui, h, (recipe.Name ?? "Селітра").ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText, TL(128f, 10f, RightW - 180f, 36f));
-            CloseButton(ui, h);
+            Label(ui, h, (recipe.Name ?? "Селітра").ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText, TL(128f, 10f, RightW - 140f, 36f));
 
             string timeBox = Panel(ui, h, null, ColRow, TL(128f, 52f, 100f, 26f));
             Sprite(ui, timeBox, "assets/icons/stopwatch.png", ColDim, TL(6f, 5f, 16f, 16f));
@@ -2557,7 +2536,6 @@ namespace Oxide.Plugins
             {
                 Panel(ui, detail, null, ColSection, Inset(0f));
                 Label(ui, detail, "Обери предмет", 18, FontBold, TextAnchor.MiddleCenter, ColDim, Inset(0f));
-                CloseButton(ui, detail);
                 CommitPanel(player, ui, ref st.DetailName, detail);
                 return;
             }
@@ -2570,12 +2548,6 @@ namespace Oxide.Plugins
             CommitPanel(player, ui, ref st.DetailName, detail);
         }
 
-        private void CloseButton(CuiElementContainer ui, string parent)
-        {
-            string close = Button(ui, parent, null, ColBtn, "craftmenu.close", TL(RightW - 36f, 10f, 26f, 26f));
-            Sprite(ui, close, "assets/icons/close.png", ColText, Inset(6f));
-        }
-
         private void DrawHeader(CuiElementContainer ui, BasePlayer player, UiState st, ItemBlueprint bp, string detail)
         {
             ItemDefinition def = bp.targetItem;
@@ -2584,13 +2556,13 @@ namespace Oxide.Plugins
             string iconBox = Panel(ui, h, null, ColCell, TL(12f, 12f, 104f, 104f));
             Icon(ui, iconBox, def.itemid, st.SkinId, Inset(8f));
 
-            Label(ui, h, GetDisplayName(def).ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText, TL(128f, 10f, RightW - 280f, 36f));
+            Label(ui, h, GetDisplayName(def).ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText, TL(128f, 10f, RightW - 250f, 36f));
 
             bool fav = IsFavorite(player, def.itemid);
-            string favBtn = Button(ui, h, null, fav ? "0.45 0.38 0.14 0.7" : ColBtn, "craftmenu.fav " + def.itemid, TL(RightW - 146f, 10f, 104f, 26f));
+            // Shifted right into the old close-button slot (no X).
+            string favBtn = Button(ui, h, null, fav ? "0.45 0.38 0.14 0.7" : ColBtn, "craftmenu.fav " + def.itemid, TL(RightW - 116f, 10f, 104f, 26f));
             Sprite(ui, favBtn, "assets/icons/star.png", fav ? ColStar : ColDim, TL(6f, 5f, 16f, 16f));
             Label(ui, favBtn, "УЛЮБЛЕНЕ", 11, FontBold, TextAnchor.MiddleLeft, fav ? ColText : ColDim, TL(26f, 0f, 76f, 26f));
-            CloseButton(ui, h);
 
             string timeBox = Panel(ui, h, null, ColRow, TL(128f, 52f, 100f, 26f));
             Sprite(ui, timeBox, "assets/icons/stopwatch.png", ColDim, TL(6f, 5f, 16f, 16f));
