@@ -28,6 +28,16 @@
 
 **Дата:** 2026-12-03
 
-**Суть:** Вкладка «НПС» у спавнері (Bradley, patrol heli, scientists) — **фаза A зроблена** (AdmPanel 3.1.0). Далі: кіти на NPC (B); Helli-like боти (C).
+**Суть:** Вкладка «НПС» у спавнері (Bradley, patrol heli, scientists) — **фаза A зроблена**. 3.1.5: UA-імена/іконки, смертність shopkeeper/mission через `Hurt(..., useProtection:false)`.
 
-**Статус:** Фаза A готово. B/C відкладено.
+**Статус:** Фаза A+mortal/icons. B/C відкладено.
+
+## plugins/ai — окрема папка ботів
+
+**Дата:** 2026-12-03
+
+**Суть:** Власні AI-боти (не ванільні місійники). База префабів з бойовим мозком:
+- найкращі: `scientistnpc_roam`, `scientistnpc_patrol`, `scientistnpc_heavy`, `npc_bandit_guard`, `npc_tunneldweller`, `npc_underwaterdweller`, `scientistnpc_peacekeeper` (вигляд «мирний», але є AI);
+- не брати за базу бою: `bandit_shopkeeper`, `missionprovider_*`, conversationalist — це `NPCShopKeeper` (діалог/місії, без combat brain).
+
+**Статус:** Відкладено / обговорюється.
