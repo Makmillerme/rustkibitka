@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.1.0")]
+    [Info("Adm Panel", "Hazyava", "3.1.1")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -1004,11 +1004,13 @@ namespace Oxide.Plugins
             new[] { "sled", "Санки", "assets/prefabs/misc/xmas/sled/sled.deployed.prefab", "sled", "4", "0", "" }
         };
 
-        // key, title, prefab, icon item shortname, distance (m), unused(0), hint — combat/event NPCs (not vehicles)
+        // key, title, prefab, icon item shortname, distance (m), unused(0), hint
         private static readonly string[][] NpcDefs =
         {
-            new[] { "bradley", "Bradley APC", "assets/prefabs/npc/m2bradley/bradleyapc.prefab", "scrap", "15", "0", "AI танк. Спавниться перед тобою" },
-            new[] { "patrolheli", "Патрульний гелікоптер", "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab", "flare", "30", "0", "Патрульний гелікоптер над точкою спавну" },
+            new[] { "bradley", "Bradley APC", "assets/prefabs/npc/m2bradley/bradleyapc.prefab", "scrap", "15", "0", "AI танк перед тобою" },
+            new[] { "patrolheli", "Патрульний гелікоптер", "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab", "flare", "20", "0", "Спавниться в повітрі над тобою" },
+            new[] { "ch47sci", "Чінук з вченими", "assets/prefabs/npc/ch47/ch47scientists.entity.prefab", "scraptransportheli", "25", "0", "Івент-чінук з екіпажем AI" },
+            new[] { "sci_peace", "Вчений peacekeeper", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_peacekeeper.prefab", "hazmatsuit", "4", "0", "Мирний вигляд (Outpost-style)" },
             new[] { "sci_roam", "Вчений (roam)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "sci_patrol", "Вчений (patrol)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "sci_heavy", "Вчений heavy", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab", "hazmatsuit", "4", "0", "" },
@@ -1017,7 +1019,26 @@ namespace Oxide.Plugins
             new[] { "sci_bradley", "Вчений bradley", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "sci_bradley_hv", "Вчений bradley heavy", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "sci_arena", "Вчений arena", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_arena.prefab", "hazmatsuit", "4", "0", "" },
-            new[] { "sci_full", "Вчений full_any", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit", "4", "0", "" }
+            new[] { "sci_full", "Вчений full_any", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_excavator", "Вчений excavator", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "bandit_guard", "Бандит-охоронець", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "hoodie", "4", "0", "Bandit Camp guard" },
+            new[] { "bandit_shop", "Бандит shopkeeper", "assets/prefabs/npc/bandit/shopkeepers/bandit_shopkeeper.prefab", "hoodie", "3", "0", "Мирний продавець" },
+            new[] { "bandit_talk", "Бандит conversationalist", "assets/prefabs/npc/bandit/shopkeepers/bandit_conversationalist.prefab", "hoodie", "3", "0", "Мирний NPC" },
+            new[] { "bandit_sit", "Бандит shopkeeper (сидить)", "assets/prefabs/npc/bandit/shopkeepers/bandit_shopkeeper_sitting.prefab", "hoodie", "3", "0", "" },
+            new[] { "boat_shop", "Продавець човнів", "assets/prefabs/npc/bandit/shopkeepers/boat_shopkeeper.prefab", "hoodie", "3", "0", "" },
+            new[] { "stables_shop", "Продавець конюшні", "assets/prefabs/npc/bandit/shopkeepers/stables_shopkeeper.prefab", "hoodie", "3", "0", "" },
+            new[] { "water_shop", "Продавець колодязя", "assets/prefabs/npc/waterwell/waterwell_shopkeeper.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_outpost_a", "Місії Outpost A", "assets/prefabs/npc/bandit/missionproviders/missionprovider_outpost_a.prefab", "hoodie", "3", "0", "Мирний mission NPC" },
+            new[] { "mp_outpost_b", "Місії Outpost B", "assets/prefabs/npc/bandit/missionproviders/missionprovider_outpost_b.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_bandit_a", "Місії Bandit A", "assets/prefabs/npc/bandit/missionproviders/missionprovider_bandit_a.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_bandit_b", "Місії Bandit B", "assets/prefabs/npc/bandit/missionproviders/missionprovider_bandit_b.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_fish_a", "Місії Fishing A", "assets/prefabs/npc/bandit/missionproviders/missionprovider_fishing_a.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_fish_b", "Місії Fishing B", "assets/prefabs/npc/bandit/missionproviders/missionprovider_fishing_b.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_stables_a", "Місії Stables A", "assets/prefabs/npc/bandit/missionproviders/missionprovider_stables_a.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_stables_b", "Місії Stables B", "assets/prefabs/npc/bandit/missionproviders/missionprovider_stables_b.prefab", "hoodie", "3", "0", "" },
+            new[] { "mp_generic", "Місії generic", "assets/prefabs/npc/bandit/missionproviders/missionprovider_generic_a.prefab", "hoodie", "3", "0", "" },
+            new[] { "tunnel", "Tunnel dweller", "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab", "hoodie", "4", "0", "Ворожий" },
+            new[] { "underwater", "Underwater dweller", "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab", "hoodie", "4", "0", "Ворожий" }
         };
 
         // vehicle items that are covered by a tile of the «Техніка» tab (kept out of the other categories, still found by search)
@@ -1300,7 +1321,7 @@ namespace Oxide.Plugins
                 Notify(player, "Не вдалося створити " + entry.Title);
         }
 
-        /// <summary>Spawns a vehicle entity in front of the admin (boats need water ahead) and tops up its fuel.</summary>
+        /// <summary>Spawns a vehicle/NPC/event prefab in front of the admin (boats need water; air units spawn above).</summary>
         private bool SpawnVehicle(BasePlayer p, SpawnEntry e, out string err)
         {
             err = null;
@@ -1310,46 +1331,70 @@ namespace Oxide.Plugins
                 fwd = Vector3.forward;
             fwd.Normalize();
 
-            Vector3 pos = p.transform.position + fwd * e.Dist;
-            float ground = TerrainMeta.HeightMap.GetHeight(pos);
-            float water = TerrainMeta.WaterMap.GetHeight(pos);
-            if (e.Water)
+            string prefab = e.Prefab ?? string.Empty;
+            bool patrolHeli = prefab.IndexOf("patrolhelicopter", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool chinook = prefab.IndexOf("ch47", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            Vector3 pos;
+            Quaternion rot = Quaternion.LookRotation(fwd);
+
+            if (patrolHeli)
             {
-                if (water - ground < 1.5f)
-                {
-                    err = "Перед тобою (" + e.Dist + " м) немає води — стань біля моря і дивись на воду";
-                    return false;
-                }
-                pos.y = water + 0.4f;
+                // Same pattern as working heli plugins: above the admin, identity rotation.
+                pos = p.transform.position + Vector3.up * 60f;
+                rot = Quaternion.identity;
+            }
+            else if (chinook)
+            {
+                pos = p.transform.position + fwd * Mathf.Max(12f, e.Dist);
+                float g = TerrainMeta.HeightMap.GetHeight(pos);
+                pos.y = Mathf.Max(g, p.transform.position.y) + 12f;
             }
             else
             {
-                pos.y = Mathf.Max(ground, p.transform.position.y) + 0.8f;
+                pos = p.transform.position + fwd * e.Dist;
+                float ground = TerrainMeta.HeightMap.GetHeight(pos);
+                float water = TerrainMeta.WaterMap.GetHeight(pos);
+                if (e.Water)
+                {
+                    if (water - ground < 1.5f)
+                    {
+                        err = "Перед тобою (" + e.Dist + " м) немає води — стань біля моря і дивись на воду";
+                        return false;
+                    }
+                    pos.y = water + 0.4f;
+                }
+                else
+                {
+                    pos.y = Mathf.Max(ground, p.transform.position.y) + 0.8f;
+                }
             }
-
-            // Patrol heli needs air clearance above the aim point.
-            if (!string.IsNullOrEmpty(e.Prefab)
-                && e.Prefab.IndexOf("patrolhelicopter", StringComparison.OrdinalIgnoreCase) >= 0)
-                pos.y = ground + 45f;
 
             BaseEntity ent;
             try
             {
-                ent = GameManager.server.CreateEntity(e.Prefab, pos, Quaternion.LookRotation(fwd));
+                ent = GameManager.server.CreateEntity(prefab, pos, rot, true);
             }
             catch (Exception ex)
             {
-                PrintWarning("Prefab spawn failed (" + e.Prefab + "): " + ex.Message);
+                PrintWarning("Prefab spawn failed (" + prefab + "): " + ex.Message);
                 ent = null;
             }
 
             if (ent == null)
             {
-                err = "Префаб не знайдено у цій версії гри: " + e.Title;
+                err = "Префаб не створився: " + e.Title + " (" + prefab + ")";
+                PrintWarning(err);
                 return false;
             }
 
+            ent.enableSaving = false;
             ent.Spawn();
+
+            // Patrol heli class is PatrolHelicopter (not BaseHelicopter / scrap heli).
+            if (patrolHeli)
+                Puts("Spawned patrol heli netId=" + (ent.net != null ? ent.net.ID.Value.ToString() : "?") + " type=" + ent.GetType().Name);
+
             TopUpFuel(ent);
             return true;
         }
