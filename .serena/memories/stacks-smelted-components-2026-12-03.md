@@ -1,16 +1,18 @@
-# Stacks 1.1.0 — smelted + components
+# Stacks 1.1.2 (2026-12-03)
 
-**Дата:** 2026-12-03
+**Файл:** `plugins/rates/Stacks.cs`
 
-## Зміни (plugins/rates/Stacks.cs)
-- Version **1.1.0**
-- Explicit resource stacks @ **5000**: wood, stones, metal.ore, sulfur.ore, hq.metal.ore, cloth, **metal.fragments**, **metal.refined**, **sulfur**, **charcoal**
-- Auto: усі `ItemCategory.Component` → **50**, крім shortname `vehicle.*`
-- Config: `DefaultStack`, `ComponentStack`, `EnsureStack` на LoadConfig для міграції старого JSON
-- Unload відновлює оригінальні stackable
+| Item | Stack |
+|------|------|
+| wood/stones/*ore/metal.refined/sulfur/charcoal | **5000** |
+| metal.fragments (МФ/МВК) | **1000** |
+| cloth | **2000** |
+| lowgradefuel | **1000** |
+| crude.oil | **500** |
+| diesel_barrel | **100** |
+| Component (не vehicle.*) | **50** |
 
-## VPS verify (Carbon.Core.log)
-`Stacks v1.1.0: resources=10 → 5000, components=51 → 50`
+ForceStack мігрує старий JSON на LoadConfig.
+VPS log: `mf=1000 ore/refined=5000/5000 lgf/crude/diesel=1000/500/100`.
 
-## Повʼязано
-- `mem:plugin-farm-stacks`
+Пояснення «чому метал 1000»: лише **metal.fragments**; руда й плавлений лишаються 5000.

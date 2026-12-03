@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Stacks", "Hazyava", "1.1.1")]
-    [Description("Farm stacks; cloth 2000; metal fragments 1000; components 50 (except vehicle parts).")]
+    [Info("Stacks", "Hazyava", "1.1.2")]
+    [Description("Farm stacks: ores/smelted 5000; MF 1000; cloth 2000; fuels; components 50.")]
     public class Stacks : RustPlugin
     {
         private Configuration _config;
@@ -26,7 +26,10 @@ namespace Oxide.Plugins
                 { "metal.fragments", 1000 },
                 { "metal.refined", 5000 },
                 { "sulfur", 5000 },
-                { "charcoal", 5000 }
+                { "charcoal", 5000 },
+                { "lowgradefuel", 1000 },
+                { "crude.oil", 500 },
+                { "diesel_barrel", 100 }
             };
         }
 
@@ -60,15 +63,19 @@ namespace Oxide.Plugins
 
             EnsureStack("wood", _config.DefaultStack);
             EnsureStack("stones", _config.DefaultStack);
-            EnsureStack("metal.ore", _config.DefaultStack);
-            EnsureStack("sulfur.ore", _config.DefaultStack);
-            EnsureStack("hq.metal.ore", _config.DefaultStack);
-            EnsureStack("metal.refined", _config.DefaultStack);
-            EnsureStack("sulfur", _config.DefaultStack);
             EnsureStack("charcoal", _config.DefaultStack);
-            // Always apply these overrides (migrate old 5000 configs).
-            ForceStack("cloth", 2000);
+            EnsureStack("sulfur", _config.DefaultStack);
+
+            // Always migrate these (do not leave stale values from older Stacks configs).
+            ForceStack("metal.ore", 5000);
+            ForceStack("sulfur.ore", 5000);
+            ForceStack("hq.metal.ore", 5000);
+            ForceStack("metal.refined", 5000);
             ForceStack("metal.fragments", 1000);
+            ForceStack("cloth", 2000);
+            ForceStack("lowgradefuel", 1000);
+            ForceStack("crude.oil", 500);
+            ForceStack("diesel_barrel", 100);
 
             SaveConfig();
         }
@@ -95,11 +102,11 @@ namespace Oxide.Plugins
             }
 
             ApplyStacks();
-            Puts("Stacks v1.1.1: resources=" + CountAppliedResources()
-                + ", cloth=" + StackOf("cloth")
-                + ", metal.fragments=" + StackOf("metal.fragments")
-                + ", components=" + CountAppliedComponents()
-                + " → " + _config.ComponentStack);
+            Puts("Stacks v1.1.2: mf=" + StackOf("metal.fragments")
+                + " ore/refined=" + StackOf("metal.ore") + "/" + StackOf("metal.refined")
+                + " lgf/crude/diesel=" + StackOf("lowgradefuel") + "/" + StackOf("crude.oil") + "/" + StackOf("diesel_barrel")
+                + " cloth=" + StackOf("cloth")
+                + " components=" + CountAppliedComponents() + "→" + _config.ComponentStack);
         }
 
         private int StackOf(string shortname)
@@ -160,17 +167,6 @@ namespace Oxide.Plugins
                 _original[shortname] = def.stackable;
 
             def.stackable = stack;
-        }
-
-        private int CountAppliedResources()
-        {
-            int n = 0;
-            foreach (string key in _config.Stacks.Keys)
-            {
-                if (_original.ContainsKey(key))
-                    n++;
-            }
-            return n;
         }
 
         private int CountAppliedComponents()

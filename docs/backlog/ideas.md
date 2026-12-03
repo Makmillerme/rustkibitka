@@ -23,3 +23,11 @@
 **Суть:** На `127.0.0.1` клієнт інколи показує placeholder замість Hazyava branding. Queryport уже ≠ port (28017). Публічний IP / завтра — окрема перевірка.
 
 **Статус:** Відкладено.
+
+## AdmPanel NPC / Bradley / heli spawn
+
+**Дата:** 2026-12-03
+
+**Суть:** З адмін-панелі спавнити scientists, Bradley, patrol heli; опційно кіти на NPC. Helli-like combat bots — окремий довгий трек (BotReSpawn / custom AI), не змішувати з фазою A. Деталі: `mem:adm-npc-spawn-research-2026-12-03`.
+
+**Статус:** Відкладено (фаза A готова до впровадження за згодою). Road Bradleys (wipe-event) уже вимкнено плагіном `RoadBradleyGuard`.

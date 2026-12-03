@@ -25,6 +25,9 @@ antihack.terrain_protection 0
 # (Do NOT set powergrid.simulatepowerplantfuses 1 on public wipe.)
 # powergrid.simulatepowerplantfuses 0
 
+# Pre-wipe endgame: road Bradleys + F-15. 0 = disabled (Launch Site Bradley stays via bradley.enabled).
+eventschedulewipeoffset.event_hours_before_wipe 0
+
 # Rust+ companion — also pass +app.port / +app.publicip on launch (see .env.local).
 # app.port 28082
 # app.publicip YOUR.PUBLIC.IP
