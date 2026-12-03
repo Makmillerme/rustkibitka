@@ -1,11 +1,17 @@
-# CraftMenu fav stars + Улюблене (2026-12-03)
+# CraftMenu fav stars (2026-12-03)
 
-## 0.4.14
-**Center hover bug:** Icon/veil/selection/labels sat above the hover-cover and stole raycasts → star only on edges. Fix: `BlocksRaycast = false` on Icon (default), Labels, star reveal, veil, selection, outlines. Only `.Hit` cover + fav star button capture input.
+## 0.4.15 — center hover fix
+Facepunch item icons **ignore** `blocksRaycast: false` (still steal raycasts). Opaque hover-cover under the icon therefore only worked on the edges.
 
-**Улюблене button:** height **30**, width **98**, right inset **12**; star 16×16 vertically centered (`(favH-16)/2`).
+**Stack now:**
+1. Cell panel + icon/veil/selection (decor)
+2. Soft ghost star (if not fav) `Color 1 1 1 0.55`
+3. **Transparent full-cell `.Hit` ABOVE icon** → select; owns center raycasts
+4. Fav star button on top → click toggles yellow fav
 
-## 0.4.13 card-hover layers
-Panel cell → reveal star → `.Hit` cover (ColCell→clear on hover, select) → icon → fav star click = toggle only.
+True “show only while hovering card” is not possible once hit is above the icon without always showing a ghost. Ghost is the compromise.
 
-VPS: 0.4.14 loaded.
+## Header Улюблене
+H=30 W=98 pad=12; star vertically centered.
+
+VPS: 0.4.15 loaded.
