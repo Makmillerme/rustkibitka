@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.14")]
+    [Info("CraftMenu", "rustkibitka", "0.4.15")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1569,7 +1569,8 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Ghost star under the cell cover — becomes visible when the cover goes transparent on card hover.
+        /// Ghost star under the transparent full-cell hit (item icons ignore BlocksRaycast, so hit sits above them).
+        /// Soft white when not favorited; fav button draws yellow on top when favorited.
         /// </summary>
         private static void AddStarReveal(CuiElementContainer ui, string cellName, int itemId)
         {
@@ -1583,7 +1584,7 @@ namespace Oxide.Plugins
                     {
                         Sprite = "assets/icons/star.png",
                         Material = "assets/icons/iconmaterial.mat",
-                        Color = "1 1 1 0.95",
+                        Color = "1 1 1 0.55",
                         BlocksRaycast = false
                     },
                     Corner(3f, 3f, 16f, false, true)
@@ -1929,10 +1930,20 @@ namespace Oxide.Plugins
                 ItemBlueprint bp = entry.Bp;
                 int id = bp.targetItem.itemid;
                 bool isFav = favs.Contains(id);
-                // Panel cell: reveal star under cover → cover clears on hover → star appears for whole card.
                 string cellName = Panel(ui, scroll, CellPrefix + id, ColCell, TL(x, y, cell, cell));
-                AddStarReveal(ui, cellName, id);
-                // Opaque until hover; click selects. Does not toggle favorite.
+                // Decor under the hit layer (item icons ignore BlocksRaycast on some clients).
+                Icon(ui, cellName, id, 0UL, Inset(cell * 0.1f), blocksRaycast: false);
+                if (!entry.Can)
+                    Panel(ui, cellName, null, ColVeil, Inset(0f), blocksRaycast: false);
+                if (bp.amountToCreate > 1)
+                    Label(ui, cellName, "x" + bp.amountToCreate, 10, FontBold, TextAnchor.LowerRight, ColDim, Inset(4f));
+                if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
+                    AddSelection(ui, cellName);
+
+                // Ghost under the hit so the star is visible across the whole card (icons eat raycasts).
+                if (!isFav)
+                    AddStarReveal(ui, cellName, id);
+                // Full-cell hit ABOVE the icon so center clicks/hover are not eaten by the item image.
                 ui.Add(new CuiElement
                 {
                     Parent = cellName,
@@ -1942,7 +1953,8 @@ namespace Oxide.Plugins
                         new CuiButtonComponent
                         {
                             Command = "craftmenu.select " + id,
-                            NormalColor = ColCell,
+                            // Always clear so the icon stays visible; still receives all raycasts.
+                            NormalColor = "0 0 0 0",
                             HighlightedColor = "0 0 0 0",
                             PressedColor = "0 0 0 0",
                             SelectedColor = "0 0 0 0",
@@ -1951,15 +1963,7 @@ namespace Oxide.Plugins
                         Inset(0f)
                     }
                 });
-                // Icon/veil/selection must not steal hover — otherwise star vanishes in the cell center.
-                Icon(ui, cellName, id, 0UL, Inset(cell * 0.1f), blocksRaycast: false);
-                if (!entry.Can)
-                    Panel(ui, cellName, null, ColVeil, Inset(0f), blocksRaycast: false);
-                if (bp.amountToCreate > 1)
-                    Label(ui, cellName, "x" + bp.amountToCreate, 10, FontBold, TextAnchor.LowerRight, ColDim, Inset(4f));
-                if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
-                    AddSelection(ui, cellName);
-                // Clickable star on top — fav only when this is clicked.
+                // Corner fav control on top of hit — only this toggles favorites.
                 AddFavStar(ui, cellName, id, isFav);
             }
 
