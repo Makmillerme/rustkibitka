@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.13")]
+    [Info("CraftMenu", "rustkibitka", "0.4.14")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1457,32 +1457,32 @@ namespace Oxide.Plugins
             };
         }
 
-        private static string Panel(CuiElementContainer ui, string parent, string name, string color, CuiRectTransformComponent rt, string material = null)
+        private static string Panel(CuiElementContainer ui, string parent, string name, string color, CuiRectTransformComponent rt, string material = null, bool blocksRaycast = true)
         {
-            var img = new CuiImageComponent { Color = color };
+            var img = new CuiImageComponent { Color = color, BlocksRaycast = blocksRaycast };
             if (material != null) img.Material = material;
             name = name ?? CuiHelper.GetGuid();
             ui.Add(new CuiElement { Parent = parent, Name = name, Components = { img, rt } });
             return name;
         }
 
-        private static void Sprite(CuiElementContainer ui, string parent, string sprite, string color, CuiRectTransformComponent rt)
+        private static void Sprite(CuiElementContainer ui, string parent, string sprite, string color, CuiRectTransformComponent rt, bool blocksRaycast = true)
         {
             ui.Add(new CuiElement
             {
                 Parent = parent,
                 Name = CuiHelper.GetGuid(),
-                Components = { new CuiImageComponent { Sprite = sprite, Color = color }, rt }
+                Components = { new CuiImageComponent { Sprite = sprite, Color = color, BlocksRaycast = blocksRaycast }, rt }
             });
         }
 
-        private static void Icon(CuiElementContainer ui, string parent, int itemId, ulong skin, CuiRectTransformComponent rt, string color = "1 1 1 1")
+        private static void Icon(CuiElementContainer ui, string parent, int itemId, ulong skin, CuiRectTransformComponent rt, string color = "1 1 1 1", bool blocksRaycast = false)
         {
             ui.Add(new CuiElement
             {
                 Parent = parent,
                 Name = CuiHelper.GetGuid(),
-                Components = { new CuiImageComponent { ItemId = itemId, SkinId = skin, Color = color }, rt }
+                Components = { new CuiImageComponent { ItemId = itemId, SkinId = skin, Color = color, BlocksRaycast = blocksRaycast }, rt }
             });
         }
 
@@ -1514,7 +1514,15 @@ namespace Oxide.Plugins
                 Name = name ?? CuiHelper.GetGuid(),
                 Components =
                 {
-                    new CuiTextComponent { Text = text ?? string.Empty, FontSize = size, Font = font, Align = align, Color = color },
+                    new CuiTextComponent
+                    {
+                        Text = text ?? string.Empty,
+                        FontSize = size,
+                        Font = font,
+                        Align = align,
+                        Color = color,
+                        BlocksRaycast = false
+                    },
                     rt
                 }
             });
@@ -1535,10 +1543,10 @@ namespace Oxide.Plugins
         private static void Outline(CuiElementContainer ui, string parent, string color, float t)
         {
             string tt = F(t);
-            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 " + tt });
-            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + tt, OffsetMax = "0 0" });
-            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = tt + " 0" });
-            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "1 0", AnchorMax = "1 1", OffsetMin = "-" + tt + " 0", OffsetMax = "0 0" });
+            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 0", OffsetMin = "0 0", OffsetMax = "0 " + tt }, blocksRaycast: false);
+            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "1 1", OffsetMin = "0 -" + tt, OffsetMax = "0 0" }, blocksRaycast: false);
+            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "0 1", OffsetMin = "0 0", OffsetMax = tt + " 0" }, blocksRaycast: false);
+            Panel(ui, parent, null, color, new CuiRectTransformComponent { AnchorMin = "1 0", AnchorMax = "1 1", OffsetMin = "-" + tt + " 0", OffsetMax = "0 0" }, blocksRaycast: false);
         }
 
         private static CuiScrollbar Scrollbar()
@@ -1556,7 +1564,7 @@ namespace Oxide.Plugins
 
         private static void AddSelection(CuiElementContainer ui, string cellName)
         {
-            Panel(ui, cellName, UiSel, ColBlueTint, Inset(0));
+            Panel(ui, cellName, UiSel, ColBlueTint, Inset(0), blocksRaycast: false);
             Outline(ui, UiSel, ColBlueEdge, 2f);
         }
 
@@ -1575,7 +1583,8 @@ namespace Oxide.Plugins
                     {
                         Sprite = "assets/icons/star.png",
                         Material = "assets/icons/iconmaterial.mat",
-                        Color = "1 1 1 0.95"
+                        Color = "1 1 1 0.95",
+                        BlocksRaycast = false
                     },
                     Corner(3f, 3f, 16f, false, true)
                 }
@@ -1942,9 +1951,10 @@ namespace Oxide.Plugins
                         Inset(0f)
                     }
                 });
-                Icon(ui, cellName, id, 0UL, Inset(cell * 0.1f));
+                // Icon/veil/selection must not steal hover — otherwise star vanishes in the cell center.
+                Icon(ui, cellName, id, 0UL, Inset(cell * 0.1f), blocksRaycast: false);
                 if (!entry.Can)
-                    Panel(ui, cellName, null, ColVeil, Inset(0f));
+                    Panel(ui, cellName, null, ColVeil, Inset(0f), blocksRaycast: false);
                 if (bp.amountToCreate > 1)
                     Label(ui, cellName, "x" + bp.amountToCreate, 10, FontBold, TextAnchor.LowerRight, ColDim, Inset(4f));
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
@@ -2617,17 +2627,19 @@ namespace Oxide.Plugins
             string iconBox = Panel(ui, h, null, ColCell, TL(12f, 12f, 104f, 104f));
             Icon(ui, iconBox, def.itemid, st.SkinId, Inset(8f));
 
-            // Same 12px inset as the left icon box; button width hugs icon+label (no empty right pad).
+            // Match left content inset (12). Height like other header chips; width hugs star+text.
             const float favPad = 12f;
-            const float favW = 88f;
+            const float favW = 98f;
+            const float favH = 30f;
             Label(ui, h, GetDisplayName(def).ToUpper(), 22, FontBold, TextAnchor.MiddleLeft, ColText,
                 TL(128f, 10f, RightW - favPad - favW - 128f - 8f, 36f));
 
             bool fav = IsFavorite(player, def.itemid);
             string favBtn = Button(ui, h, null, fav ? "0.45 0.38 0.14 0.7" : ColBtn, "craftmenu.fav " + def.itemid,
-                TL(RightW - favPad - favW, 10f, favW, 26f));
-            Sprite(ui, favBtn, "assets/icons/star.png", fav ? ColStar : ColDim, TL(8f, 5f, 14f, 16f));
-            Label(ui, favBtn, "УЛЮБЛЕНЕ", 11, FontBold, TextAnchor.MiddleLeft, fav ? ColText : ColDim, TL(26f, 0f, favW - 34f, 26f));
+                TL(RightW - favPad - favW, 10f, favW, favH));
+            // Equal side pads (~8); star vertically centered with the label.
+            Sprite(ui, favBtn, "assets/icons/star.png", fav ? ColStar : ColDim, TL(8f, (favH - 16f) * 0.5f, 16f, 16f), blocksRaycast: false);
+            Label(ui, favBtn, "УЛЮБЛЕНЕ", 11, FontBold, TextAnchor.MiddleLeft, fav ? ColText : ColDim, TL(28f, 0f, favW - 36f, favH));
 
             string timeBox = Panel(ui, h, null, ColRow, TL(128f, 52f, 100f, 26f));
             Sprite(ui, timeBox, "assets/icons/stopwatch.png", ColDim, TL(6f, 5f, 16f, 16f));
