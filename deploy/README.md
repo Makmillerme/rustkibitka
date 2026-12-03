@@ -51,3 +51,12 @@ Run **only on the VPS**, as root, after a panel backup.
 5. Clone repo to `/opt/rustkibitka-src` and use `vps-update.sh` for later updates
 
 These scripts never modify `/srv/mtruck` or Docker containers.
+
+## Private / off the public list (VPS)
+
+Facepunch: listing comes from **queryport** (`RUST_QUERY_PORT`, default 28017).
+Game joins use **server.port** (28015).
+
+On the live VPS (2026-12-03): UFW **DENY 28017/udp**, **ALLOW 28015/udp**.
+Do **not** `ufw allow 28017` again if the server should stay unlisted.
+Connect: `client.connect 173.242.62.135:28015` (or `client.connecthidden …`).

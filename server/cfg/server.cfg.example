@@ -12,8 +12,10 @@ server.identity "farmkibitka"
 server.saveinterval 300
 server.tickrate 30
 
-# Keep false until you intentionally publish;
-# listing also needs correct query ports / firewall.
+# Public browser listing uses server.queryport (e.g. 28017), NOT server.port.
+# To stay OFF the public list: set queryport != game port, then firewall DENY
+# inbound UDP on the queryport; keep game port (28015) ALLOW for direct connect.
+# Vanilla has no server.password — use whitelist / skipqueue for admit control.
 # server.secure true
 
 # Local / godmode: buried spawn would otherwise climb InsideTerrain to kick (level 200).
