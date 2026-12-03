@@ -32,12 +32,10 @@
 
 **Статус:** Фаза A+mortal/icons. B/C відкладено.
 
-## plugins/ai — окрема папка ботів
+## plugins/ai — HazyavaBot (player.prefab)
 
 **Дата:** 2026-12-03
 
-**Суть:** Власні AI-боти (не ванільні місійники). База префабів з бойовим мозком:
-- найкращі: `scientistnpc_roam`, `scientistnpc_patrol`, `scientistnpc_heavy`, `npc_bandit_guard`, `npc_tunneldweller`, `npc_underwaterdweller`, `scientistnpc_peacekeeper` (вигляд «мирний», але є AI);
-- не брати за базу бою: `bandit_shopkeeper`, `missionprovider_*`, conversationalist — це `NPCShopKeeper` (діалог/місії, без combat brain).
+**Суть:** Кастомні боти на `assets/prefabs/player/player.prefab` — повний інвентар гравця. Скаффолд: `plugins/ai/HazyavaBot.cs` (`/bot spawn`, `/bot kill`). Далі: AI (рух, бій, кіти). AdmPanel «НПС» лишив лише смертних + «Кастомний бот».
 
-**Статус:** Відкладено / обговорюється.
+**Статус:** Скаффолд 0.1.0 готовий; AI логіка — далі.

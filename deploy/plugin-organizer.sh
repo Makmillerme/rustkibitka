@@ -47,6 +47,11 @@ for line in "${ENTRIES[@]+"${ENTRIES[@]}"}"; do
     missing+=("${src}")
     continue
   fi
+  # Skip identical content so Carbon does not see a new mtime and recompile EVERY plugin.
+  if [[ -f "${dst}" ]] && cmp -s "${src}" "${dst}"; then
+    echo "SKIP ${cat}/${file}"
+    continue
+  fi
   cp -f "${src}" "${dst}"
   echo "OK  ${cat}/${file}"
   copied=$((copied + 1))
@@ -68,7 +73,11 @@ for line in "${ENTRIES[@]+"${ENTRIES[@]}"}"; do
   while IFS= read -r -d '' f; do
     rel="${f#${data_src}/}"
     mkdir -p "${DATA_ROOT}/$(dirname "${rel}")"
-    cp -f "${f}" "${DATA_ROOT}/${rel}"
+    dst_data="${DATA_ROOT}/${rel}"
+    if [[ -f "${dst_data}" ]] && cmp -s "${f}" "${dst_data}"; then
+      continue
+    fi
+    cp -f "${f}" "${dst_data}"
     echo "OK  data/${rel}"
     data_copied=$((data_copied + 1))
   done < <(find "${data_src}" -type f -print0)

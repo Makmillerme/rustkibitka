@@ -54,10 +54,16 @@ foreach ($prop in $manifest.categories.PSObject.Properties) {
         }
         if ($DryRun) {
             Write-Host "[dry] $category/$file -> $dst"
-        } else {
-            Copy-Item -LiteralPath $src -Destination $dst -Force
-            Write-Host "OK  $category/$file"
+            $copied++
+            continue
         }
+        # Skip identical bytes so Carbon does not recompile every plugin on each deploy.
+        if ((Test-Path -LiteralPath $dst) -and ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash)) {
+            Write-Host "SKIP $category/$file"
+            continue
+        }
+        Copy-Item -LiteralPath $src -Destination $dst -Force
+        Write-Host "OK  $category/$file"
         $copied++
     }
 }

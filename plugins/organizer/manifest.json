@@ -48,6 +48,9 @@
       "UziAuto.cs",
       "M16Modes.cs"
     ],
+    "ai": [
+      "HazyavaBot.cs"
+    ],
     "buffs": []
   }
 }

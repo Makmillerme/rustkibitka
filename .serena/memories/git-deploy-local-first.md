@@ -4,15 +4,11 @@
 Develop on PC → `git commit` / `git push` → VPS `bash /opt/rustkibitka-src/deploy/vps-update.sh`.
 **Do not** SCP plugins to `/opt/rustkibitka/carbon/plugins` in the normal Agent flow.
 
+## Why ALL plugins used to reload
+`plugin-organizer.sh` previously `cp -f` every file → new mtime → Carbon recompiles/reloads **all** plugins (RAM spike / OOM risk).
+**Fixed 2026-12-03:** organizer `cmp -s` / hash skip — only changed files are copied.
+
 ## Paths
-- Live runtime: `/opt/rustkibitka`
-- Git clone: `/opt/rustkibitka-src` (one-time deploy key to GitHub `Makmillerme/rustkibitka`)
-- Script: [`deploy/vps-update.sh`](deploy/vps-update.sh)
-- Unit: [`deploy/rustkibitka.service`](deploy/rustkibitka.service) (= `systemd/rustkibitka.service`)
-- UK lang: `deploy/lang/uk/` → synced to `carbon/lang/uk/`
-
-## FOSS in repo
-Vanish, RemoverTool, AdminRadar, NTeleportation, InventoryViewer, EntityOwner, Finder, PlayerAdministration (patched) live under `plugins/` next to Farm*.
-
-## Scratch
-`.deploy-staging/` is gitignored.
+- Live: `/opt/rustkibitka`
+- Git: `/opt/rustkibitka-src`
+- Script: `deploy/vps-update.sh`

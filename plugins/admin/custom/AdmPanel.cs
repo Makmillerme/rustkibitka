@@ -11,10 +11,11 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.1.6")]
+    [Info("Adm Panel", "Hazyava", "3.2.0")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
+        [PluginReference] private Plugin HazyavaBot;
         #region Constants
 
         private const string UiRoot = "AdmPanel.Root";
@@ -1016,41 +1017,28 @@ namespace Oxide.Plugins
             new[] { "sled", "Санки", "assets/prefabs/misc/xmas/sled/sled.deployed.prefab", "sled", "4", "0", "" }
         };
 
+        // Only killable combat/event NPCs + our player.prefab bot (HazyavaBot).
         // key, title (UA), prefab, icon item shortname, distance (m), unused(0), hint
         private static readonly string[][] NpcDefs =
         {
+            new[] { "playerbot", "Кастомний бот (гравець)", "assets/prefabs/player/player.prefab", "hoodie", "3", "0", "HazyavaBot: інвентар як у гравця. /bot spawn" },
             new[] { "bradley", "Бредлі", "assets/prefabs/npc/m2bradley/bradleyapc.prefab", "ammo.rocket.hv", "15", "0", "Бойовий танк AI" },
             new[] { "patrolheli", "Патрульний гелікоптер", "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab", "flare", "20", "0", "Спавниться в повітрі над тобою" },
             new[] { "ch47sci", "Чинук з вченими", "assets/prefabs/npc/ch47/ch47scientists.entity.prefab", "scraptransportheli", "25", "0", "Івент-чінук з екіпажем" },
-            new[] { "sci_peace", "Миротворець", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_peacekeeper.prefab", "hazmatsuit_scientist_peacekeeper", "4", "0", "Вчений Outpost (мирний вигляд, є AI)" },
-            new[] { "sci_roam", "Вчений (бродяга)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam.prefab", "hazmatsuit_scientist", "4", "0", "Найкращий базовий бот для AI" },
-            new[] { "sci_patrol", "Вчений (патруль)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol.prefab", "hazmatsuit_scientist", "4", "0", "Патрулює зону" },
-            new[] { "sci_heavy", "Важкий вчений", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab", "scientistsuit_heavy", "4", "0", "Товстий бойовий вчений" },
-            new[] { "sci_oilrig", "Вчений нафтовишки", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab", "hazmatsuit_scientist", "4", "0", "" },
-            new[] { "sci_cargo", "Вчений карго", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo.prefab", "hazmatsuit_scientist", "4", "0", "" },
-            new[] { "sci_bradley", "Вчений Бредлі", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab", "hazmatsuit_scientist", "4", "0", "" },
-            new[] { "sci_bradley_hv", "Важкий вчений Бредлі", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab", "scientistsuit_heavy", "4", "0", "" },
-            new[] { "sci_arena", "Вчений арени", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_arena.prefab", "hazmatsuit_scientist", "4", "0", "" },
-            new[] { "sci_full", "Вчений (повний набір)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit_scientist", "4", "0", "" },
-            new[] { "sci_excavator", "Вчений екскаватора", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab", "hazmatsuit_scientist", "4", "0", "" },
-            new[] { "bandit_guard", "Охоронець бандитів", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "mask.bandana", "4", "0", "Бойовий бандит з AI — добре для AI" },
-            new[] { "bandit_shop", "Торговець бандитів", "assets/prefabs/npc/bandit/shopkeepers/bandit_shopkeeper.prefab", "hoodie", "3", "0", "Лише діалог/магазин, без бойового AI" },
-            new[] { "bandit_talk", "Балакун бандитів", "assets/prefabs/npc/bandit/shopkeepers/bandit_conversationalist.prefab", "burlap.shirt", "3", "0", "Лише розмова" },
-            new[] { "bandit_sit", "Торговець (сидить)", "assets/prefabs/npc/bandit/shopkeepers/bandit_shopkeeper_sitting.prefab", "hoodie", "3", "0", "" },
-            new[] { "boat_shop", "Продавець човнів", "assets/prefabs/npc/bandit/shopkeepers/boat_shopkeeper.prefab", "kayak", "3", "0", "" },
-            new[] { "stables_shop", "Продавець конюшні", "assets/prefabs/npc/bandit/shopkeepers/stables_shopkeeper.prefab", "horse.saddle", "3", "0", "" },
-            new[] { "water_shop", "Продавець колодязя", "assets/prefabs/npc/waterwell/waterwell_shopkeeper.prefab", "water.barrel", "3", "0", "" },
-            new[] { "mp_outpost_a", "Мисливець (Форпост А)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_outpost_a.prefab", "deer.skull.mask", "3", "0", "Місійний НПС — без бойового AI" },
-            new[] { "mp_outpost_b", "Мисливець (Форпост Б)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_outpost_b.prefab", "deer.skull.mask", "3", "0", "" },
-            new[] { "mp_bandit_a", "Мисливець (Табір бандитів А)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_bandit_a.prefab", "bow.hunting", "3", "0", "" },
-            new[] { "mp_bandit_b", "Мисливець (Табір бандитів Б)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_bandit_b.prefab", "bow.hunting", "3", "0", "" },
-            new[] { "mp_fish_a", "Рибалка (селище А)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_fishing_a.prefab", "fishing.pole", "3", "0", "" },
-            new[] { "mp_fish_b", "Рибалка (селище Б)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_fishing_b.prefab", "fishing.pole", "3", "0", "" },
-            new[] { "mp_stables_a", "Конюх (місії А)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_stables_a.prefab", "horse.saddle", "3", "0", "" },
-            new[] { "mp_stables_b", "Конюх (місії Б)", "assets/prefabs/npc/bandit/missionproviders/missionprovider_stables_b.prefab", "horse.saddle", "3", "0", "" },
-            new[] { "mp_generic", "Містер Людина-місія", "assets/prefabs/npc/bandit/missionproviders/missionprovider_generic_a.prefab", "map", "3", "0", "Ванільна назва клієнта" },
-            new[] { "tunnel", "Мешканець тунелів", "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab", "gloweyes", "4", "0", "Ворожий — добре для AI" },
-            new[] { "underwater", "Мешканець підводної бази", "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab", "diving.mask", "4", "0", "Ворожий — добре для AI" }
+            new[] { "sci_peace", "Миротворець", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_peacekeeper.prefab", "hazmatsuit", "4", "0", "Вчений Outpost" },
+            new[] { "sci_roam", "Вчений (бродяга)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roam.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_patrol", "Вчений (патруль)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_patrol.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_heavy", "Важкий вчений", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_oilrig", "Вчений нафтовишки", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_oilrig.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_cargo", "Вчений карго", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_cargo.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_bradley", "Вчений Бредлі", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_bradley_hv", "Важкий вчений Бредлі", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_bradley_heavy.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_arena", "Вчений арени", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_arena.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_full", "Вчений (повний набір)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "sci_excavator", "Вчений екскаватора", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab", "hazmatsuit", "4", "0", "" },
+            new[] { "bandit_guard", "Охоронець бандитів", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "hoodie", "4", "0", "" },
+            new[] { "tunnel", "Мешканець тунелів", "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab", "hoodie", "4", "0", "" },
+            new[] { "underwater", "Мешканець підводної бази", "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab", "hoodie", "4", "0", "" }
         };
 
         // vehicle items that are covered by a tile of the «Техніка» tab (kept out of the other categories, still found by search)
@@ -1367,6 +1355,22 @@ namespace Oxide.Plugins
             fwd.Normalize();
 
             string prefab = e.Prefab ?? string.Empty;
+
+            // Custom player.prefab bot — owned by HazyavaBot (full wear/belt/main inventory).
+            if (prefab.IndexOf("/player/player.prefab", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (HazyavaBot == null || !HazyavaBot.IsLoaded)
+                {
+                    err = "Плагін HazyavaBot не завантажений";
+                    return false;
+                }
+                object ok = HazyavaBot.Call("SpawnNearAdmin", p, e.Title);
+                if (ok is bool b && b)
+                    return true;
+                err = "HazyavaBot не зміг заспавнити бота";
+                return false;
+            }
+
             bool patrolHeli = prefab.IndexOf("patrolhelicopter", StringComparison.OrdinalIgnoreCase) >= 0;
             bool chinook = prefab.IndexOf("ch47", StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -1478,41 +1482,6 @@ namespace Oxide.Plugins
             Puts("Admin NPC mortal+move netId=" + nid + " type=" + npc.GetType().Name + " hp=" + hp);
         }
 
-        /// <summary>
-        /// NPCShopKeeper / mission providers ignore vanilla OnAttacked — force Hurt without protection
-        /// only for AdmPanel-spawned ones. Monument vendors stay immortal.
-        /// </summary>
-        private object OnPlayerAttack(BasePlayer attacker, HitInfo info)
-        {
-            if (attacker == null || info == null || info.HitEntity == null)
-                return null;
-
-            NPCPlayer npc = info.HitEntity as NPCPlayer;
-            if (npc == null || npc.net == null)
-                return null;
-            if (!_adminSpawnedNpcs.Contains(npc.net.ID.Value))
-                return null;
-
-            // Combat HumanNPC (scientists, bandit guards, dwellers) already take vanilla damage.
-            if (npc is HumanNPC)
-                return null;
-
-            float dmg = info.damageTypes != null ? info.damageTypes.Total() : 0f;
-            if (dmg <= 0.01f)
-                return null;
-
-            try
-            {
-                // Mission/shop/vendor NPCs ignore OnAttacked — apply raw Hurt.
-                npc.Hurt(dmg, Rust.DamageType.Bullet, attacker, false);
-            }
-            catch (Exception ex)
-            {
-                PrintWarning("Admin talking-NPC Hurt failed: " + ex.Message);
-            }
-
-            return true;
-        }
 
         private static RustNavMeshAgent GetNpcNav(NPCPlayer npc)
         {
