@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.2.2")]
+    [Info("Adm Panel", "Hazyava", "3.2.3")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -87,6 +87,9 @@ namespace Oxide.Plugins
 
         /// <summary>NetIDs of NPCs spawned via AdmPanel «НПС» — mortal + movable; monument NPCs untouched.</summary>
         private readonly HashSet<ulong> _adminSpawnedNpcs = new HashSet<ulong>();
+        /// <summary>Admin NPCs that ignore players until they take damage from a player.</summary>
+        private readonly HashSet<ulong> _passiveUntilHurt = new HashSet<ulong>();
+        private static readonly int NpcGroundMask = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed", "Default");
         private Timer _npcWanderTimer;
 
         private class UiState
@@ -245,6 +248,7 @@ namespace Oxide.Plugins
             _npcWanderTimer?.Destroy();
             _npcWanderTimer = null;
             _adminSpawnedNpcs.Clear();
+            _passiveUntilHurt.Clear();
             foreach (BasePlayer p in BasePlayer.activePlayerList)
                 DestroyUi(p);
         }
@@ -1041,7 +1045,7 @@ namespace Oxide.Plugins
             new[] { "sci_full", "Вчений (повний набір)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "sci_excavator", "Вчений екскаватора", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "bandit_guard", "Охоронець бандитів", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "hoodie", "4", "0", "" },
-            new[] { "bandit_bare", "Бандит (без одягу)", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "burlap.shirt", "4", "0", "Той самий префаб, wear знято після спавну" },
+            new[] { "bandit_bare", "Бандит (без одягу)", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "burlap.shirt", "4", "0", "На землі; пасивний, доки не вистрелять" },
             new[] { "tunnel", "Мешканець тунелів", "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab", "hoodie", "4", "0", "" },
             new[] { "underwater", "Мешканець підводної бази", "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab", "hoodie", "4", "0", "" }
         };
@@ -1408,6 +1412,11 @@ namespace Oxide.Plugins
                     }
                     pos.y = water + 0.4f;
                 }
+                else if (IsBanditBareEntry(e))
+                {
+                    // Raycast plant — avoid float from Max(adminY)+0.8.
+                    pos = SnapNpcToGround(pos);
+                }
                 else
                 {
                     pos.y = Mathf.Max(ground, p.transform.position.y) + 0.8f;
@@ -1484,19 +1493,75 @@ namespace Oxide.Plugins
 
             EnableNpcMovement(npc);
 
-            bool stripWear = entry != null
-                && (entry.Id == "npc:bandit_bare"
-                    || (entry.Shortname != null && entry.Shortname.Equals("bandit_bare", StringComparison.OrdinalIgnoreCase)));
+            bool stripWear = IsBanditBareEntry(entry);
             if (stripWear)
             {
+                _passiveUntilHurt.Add(nid);
+                PlantNpcOnGround(npc);
                 // Loadout can fill wear a tick after Spawn — strip twice.
                 StripNpcWear(npc);
-                NextTick(() => StripNpcWear(npc));
-                timer.Once(0.5f, () => StripNpcWear(npc));
+                NextTick(() =>
+                {
+                    StripNpcWear(npc);
+                    PlantNpcOnGround(npc);
+                });
+                timer.Once(0.5f, () =>
+                {
+                    StripNpcWear(npc);
+                    PlantNpcOnGround(npc);
+                });
             }
 
             Puts("Admin NPC mortal+move netId=" + nid + " type=" + npc.GetType().Name + " hp=" + hp
-                 + (stripWear ? " stripWear" : string.Empty));
+                 + (stripWear ? " stripWear passiveUntilHurt" : string.Empty));
+        }
+
+        private static bool IsBanditBareEntry(SpawnEntry entry)
+        {
+            if (entry == null)
+                return false;
+            if (entry.Id == "npc:bandit_bare")
+                return true;
+            return entry.Shortname != null
+                && entry.Shortname.Equals("bandit_bare", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static Vector3 SnapNpcToGround(Vector3 pos)
+        {
+            Vector3 origin = pos + Vector3.up * 2f;
+            RaycastHit hit;
+            if (Physics.Raycast(origin, Vector3.down, out hit, 8f, NpcGroundMask, QueryTriggerInteraction.Ignore))
+                pos.y = hit.point.y;
+            else
+                pos.y = TerrainMeta.HeightMap.GetHeight(pos);
+            return pos;
+        }
+
+        private static void PlantNpcOnGround(NPCPlayer npc)
+        {
+            if (npc == null || npc.IsDestroyed)
+                return;
+
+            Vector3 p = SnapNpcToGround(npc.transform.position);
+            npc.MovePosition(p);
+            npc.TransformChanged();
+
+            RustNavMeshAgent agent = GetNpcNav(npc);
+            if (agent != null)
+            {
+                try
+                {
+                    NavMeshHit hit;
+                    if (NavMesh.SamplePosition(p, out hit, 24f, NavMesh.AllAreas))
+                    {
+                        try { agent.WarpToWorldPosition(hit.position); } catch { /* ignore */ }
+                        npc.transform.position = hit.position;
+                    }
+                }
+                catch { /* ignore */ }
+            }
+
+            try { npc.SendNetworkUpdate(); } catch { /* ignore */ }
         }
 
         private static void StripNpcWear(NPCPlayer npc)
@@ -1525,6 +1590,47 @@ namespace Oxide.Plugins
             {
                 /* ignore */
             }
+        }
+
+        private object OnNpcTarget(BaseEntity owner, BaseEntity entity)
+        {
+            return BlockPassiveNpcTarget(owner) ? (object)true : null;
+        }
+
+        private object OnNpcTarget(HumanNPC npc, BaseEntity entity)
+        {
+            return BlockPassiveNpcTarget(npc) ? (object)true : null;
+        }
+
+        private object OnNpcTarget(BaseNpc npc, BaseEntity entity)
+        {
+            return BlockPassiveNpcTarget(npc) ? (object)true : null;
+        }
+
+        private bool BlockPassiveNpcTarget(BaseEntity owner)
+        {
+            if (owner == null || owner.net == null || _passiveUntilHurt.Count == 0)
+                return false;
+            return _passiveUntilHurt.Contains(owner.net.ID.Value);
+        }
+
+        private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info)
+        {
+            if (entity == null || entity.net == null || _passiveUntilHurt.Count == 0)
+                return null;
+
+            ulong nid = entity.net.ID.Value;
+            if (!_passiveUntilHurt.Contains(nid))
+                return null;
+
+            BasePlayer attacker = info != null ? info.InitiatorPlayer : null;
+            if (attacker == null || attacker.IsNpc)
+                return null;
+
+            // First player hit → allow normal aggro.
+            _passiveUntilHurt.Remove(nid);
+            Puts("Passive NPC aggro unlocked netId=" + nid + " by " + attacker.displayName);
+            return null;
         }
 
 
@@ -1697,7 +1803,9 @@ namespace Oxide.Plugins
         {
             if (entity?.net == null)
                 return;
-            _adminSpawnedNpcs.Remove(entity.net.ID.Value);
+            ulong nid = entity.net.ID.Value;
+            _adminSpawnedNpcs.Remove(nid);
+            _passiveUntilHurt.Remove(nid);
         }
 
         private static void TopUpFuel(BaseEntity ent)
