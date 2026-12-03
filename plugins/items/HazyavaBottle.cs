@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bottle", "Hazyava", "1.2.0")]
+    [Info("Hazyava Bottle", "Hazyava", "1.2.1")]
     [Description("Газява (skinned healingtea) + лут; кришку видає HazyavaCap.")]
     public class HazyavaBottle : RustPlugin
     {
@@ -38,6 +38,8 @@ namespace Oxide.Plugins
             public float TopChance = 0f;
             /// <summary>Базовий ящик crate_normal_2 (дерев'яний з ременями) — 8%.</summary>
             public float NormalChance = 0.08f;
+            /// <summary>Медичний ящик crate_normal_2_medical (червоний хрест) — 12%.</summary>
+            public float MedicalChance = 0.12f;
             /// <summary>Food crates (foodbox, crate_normal_2_food) — 15%.</summary>
             public float FoodChance = 0.15f;
             /// <summary>Supermarket loot fridge — 20%.</summary>
@@ -78,6 +80,12 @@ namespace Oxide.Plugins
                 "fridge_respawnableloot",
                 "respawnableloot"
             };
+
+            public List<string> MedicalPrefabs = new List<string>
+            {
+                "crate_normal_2_medical",
+                "crate_medical"
+            };
         }
 
         protected override void LoadDefaultConfig()
@@ -110,7 +118,7 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(_config.BottleDisplayName))
                 _config.BottleDisplayName = "Газява";
 
-            // Policy: normal 8%, food crates 15%, fridge 20%×2. Rest off.
+            // Policy: normal 8%, medical 12%, food 15%, fridge 20%×2. Rest off.
             _config.MilitaryChance = 0f;
             _config.EliteChance = 0f;
             _config.TopChance = 0f;
@@ -120,12 +128,14 @@ namespace Oxide.Plugins
             if (_config.TestGuaranteedLoot)
             {
                 _config.NormalChance = 1f;
+                _config.MedicalChance = 1f;
                 _config.FoodChance = 1f;
                 _config.FridgeChance = 1f;
             }
             else
             {
                 _config.NormalChance = 0.08f;
+                _config.MedicalChance = 0.12f;
                 _config.FoodChance = 0.15f;
                 _config.FridgeChance = 0.20f;
             }
@@ -144,6 +154,7 @@ namespace Oxide.Plugins
                 "foodbox", "crate_normal_2_food", "crate_food", "crate_food_1", "crate_food_2",
                 "fridge_respawnableloot", "respawnableloot"
             };
+            _config.MedicalPrefabs = new List<string> { "crate_normal_2_medical", "crate_medical" };
 
             SaveConfig();
         }
@@ -182,7 +193,8 @@ namespace Oxide.Plugins
             foreach (BasePlayer player in BasePlayer.sleepingPlayerList)
                 RepairPlayerItems(player);
 
-            Puts("HazyavaBottle v1.2.0: crate_normal_2=" + _config.NormalChance
+            Puts("HazyavaBottle v1.2.1: crate_normal_2=" + _config.NormalChance
+                 + " medical=" + _config.MedicalChance
                  + " food=" + _config.FoodChance
                  + " fridge=" + _config.FridgeChance + "x" + _config.FridgeBottleAmount
                  + " test100%=" + _config.TestGuaranteedLoot);
@@ -553,6 +565,13 @@ namespace Oxide.Plugins
                 return food;
             }
 
+            // Medical crate (red cross) — swamp shacks / monuments.
+            if (IsMedicalLootPrefab(prefab))
+            {
+                float med = _config.TestGuaranteedLoot ? 1f : Mathf.Min(0.15f, _config.MedicalChance);
+                return med;
+            }
+
             if (MatchesAny(prefab, _config.TopPrefabs))
                 return 0f;
             if (MatchesAny(prefab, _config.ElitePrefabs))
@@ -579,14 +598,28 @@ namespace Oxide.Plugins
             return prefab;
         }
 
-        /// <summary>Target roadside crate under OPEN prompt: crate_normal_2 (not *_food).</summary>
+        /// <summary>Target roadside crate under OPEN prompt: crate_normal_2 (not *_food / *_medical).</summary>
         private static bool IsTargetBasicCrate(string prefab)
         {
             if (string.IsNullOrEmpty(prefab))
                 return false;
             if (prefab.IndexOf("crate_normal_2_food", System.StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
+            if (prefab.IndexOf("medical", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
             return prefab.IndexOf("crate_normal_2", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>Medical crate with red cross (crate_normal_2_medical).</summary>
+        private bool IsMedicalLootPrefab(string prefab)
+        {
+            if (string.IsNullOrEmpty(prefab))
+                return false;
+            if (prefab.IndexOf("crate_normal_2_medical", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            if (prefab.IndexOf("crate_medical", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            return MatchesAny(prefab, _config.MedicalPrefabs);
         }
 
         /// <summary>Wrong brown/basic crates we previously filled — strip these.</summary>
@@ -595,6 +628,8 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(prefab))
                 return false;
             if (IsTargetBasicCrate(prefab))
+                return false;
+            if (prefab.IndexOf("medical", System.StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
             if (prefab == "crate_basic" || prefab.EndsWith("/crate_basic") || prefab.EndsWith("crate_basic.prefab"))
                 return true;
@@ -638,7 +673,7 @@ namespace Oxide.Plugins
                     continue;
 
                 string prefab = GetPrefabKey(box);
-                if (IsFoodLootPrefab(prefab) || IsTargetBasicCrate(prefab))
+                if (IsFoodLootPrefab(prefab) || IsMedicalLootPrefab(prefab) || IsTargetBasicCrate(prefab))
                     continue;
 
                 // Strip from wrong wooden + elite/top/other denied.
@@ -921,6 +956,7 @@ namespace Oxide.Plugins
             int eligible = 0;
             int withBottle = 0;
             int foodbox = 0;
+            int medical = 0;
             int normal = 0;
             int targetBasic = 0;
             int wrongWooden = 0;
@@ -975,7 +1011,7 @@ namespace Oxide.Plugins
                 float chance = ChanceForEntity(box);
                 if (chance <= 0f)
                 {
-                    if (hasBottle && !IsFoodLootPrefab(prefab) && !IsTargetBasicCrate(prefab))
+                    if (hasBottle && !IsFoodLootPrefab(prefab) && !IsMedicalLootPrefab(prefab) && !IsTargetBasicCrate(prefab))
                     {
                         deniedWithBottle++;
                         if (bottleSamples.Count < 8)
@@ -987,6 +1023,8 @@ namespace Oxide.Plugins
                 eligible++;
                 if (IsFoodLootPrefab(prefab))
                     foodbox++;
+                else if (IsMedicalLootPrefab(prefab))
+                    medical++;
                 else
                     normal++;
 
@@ -1001,6 +1039,7 @@ namespace Oxide.Plugins
             string msg = "diag crates=" + crates
                          + " eligible=" + eligible
                          + " foodEligible=" + foodbox
+                         + " medicalEligible=" + medical
                          + " targetBasicEligible=" + normal
                          + " targetBasicTotal=" + targetBasic
                          + " wrongWooden=" + wrongWooden

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.8")]
+    [Info("CraftMenu", "rustkibitka", "0.4.9")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -859,8 +859,11 @@ namespace Oxide.Plugins
         {
             BasePlayer player = arg.Player();
             if (player == null) return;
+            // Destroy our CUI first, then close the native craft screen.
+            // Do NOT ScheduleRearm here — that reopened the menu and made the X look broken.
+            // ReArmClosedMenus reinstalls the Crafting-layer UI after the view unlocks.
+            CloseUi(player);
             player.SendConsoleCommand("inventory.togglecrafting");
-            ScheduleRearm(player);
         }
 
         private void CmdCat(ConsoleSystem.Arg arg)
@@ -2561,8 +2564,9 @@ namespace Oxide.Plugins
 
         private void CloseButton(CuiElementContainer ui, string parent)
         {
-            string close = Button(ui, parent, null, ColBtn, "craftmenu.close", TL(RightW - 36f, 10f, 26f, 26f));
-            Sprite(ui, close, "assets/icons/close.png", ColText, Inset(6f));
+            // Named + drawn last so nothing in the header steals the click.
+            string close = Button(ui, parent, parent + ".Close", ColBtn, "craftmenu.close", TL(RightW - 40f, 8f, 30f, 30f));
+            Sprite(ui, close, "assets/icons/close.png", ColText, Inset(7f));
         }
 
         private void DrawHeader(CuiElementContainer ui, BasePlayer player, UiState st, ItemBlueprint bp, string detail)
