@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.16")]
+    [Info("CraftMenu", "rustkibitka", "0.4.17")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1625,15 +1625,16 @@ namespace Oxide.Plugins
                 return;
             }
 
-            // Button ColorBlock tints this PNG: star in top-left, rest transparent → hover-only star.
+            // FileStorage CRC must be CuiRawImageComponent (CuiImageComponent.Png → client AddUI NRE).
+            // Button ColorBlock tints the RawImage: star TL, rest transparent → hover-only.
             ui.Add(new CuiElement
             {
                 Parent = cellName,
                 Name = CellPrefix + itemId + ".Hit",
                 Components =
                 {
+                    new CuiRawImageComponent { Png = _starHoverPng, Color = "1 1 1 1" },
                     button,
-                    new CuiImageComponent { Png = _starHoverPng, Color = "1 1 1 1" },
                     Inset(0f)
                 }
             });
