@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.1.3")]
+    [Info("Adm Panel", "Hazyava", "3.1.4")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -1464,6 +1464,24 @@ namespace Oxide.Plugins
             return npc.GetComponent<RustNavMeshAgent>();
         }
 
+        private static void TryInvokeBool(object target, string method, bool value)
+        {
+            if (target == null)
+                return;
+            try
+            {
+                MethodInfo mi = target.GetType().GetMethod(
+                    method,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    new[] { typeof(bool) },
+                    null);
+                if (mi != null)
+                    mi.Invoke(target, new object[] { value });
+            }
+            catch { /* ignore */ }
+        }
+
         private static void EnableNpcMovement(NPCPlayer npc)
         {
             if (npc == null || npc.IsDestroyed)
@@ -1474,7 +1492,10 @@ namespace Oxide.Plugins
                 return;
 
             try { agent.enabled = true; } catch { /* ignore */ }
-            try { agent.SetNavMeshEnabled(true); } catch { /* ignore */ }
+            // Gen2: method may live on agent or NPC; not always public on this build.
+            TryInvokeBool(agent, "SetNavMeshEnabled", true);
+            TryInvokeBool(npc, "SetNavMeshEnabled", true);
+            TryInvokeBool(npc, "CanEnableNavMeshNavigation", true);
 
             try
             {
@@ -1495,18 +1516,24 @@ namespace Oxide.Plugins
             }
         }
 
-        private static bool TryNpcSetDestination(RustNavMeshAgent agent, Vector3 dest)
+        private static bool TryNpcSetDestination(NPCPlayer npc, RustNavMeshAgent agent, Vector3 dest)
         {
             if (agent == null)
                 return false;
 
-            // Prefer typed Gen2 APIs when present.
+            Vector3 facing = dest - npc.transform.position;
+            facing.y = 0f;
+            if (facing.sqrMagnitude < 0.01f)
+                facing = npc.transform.forward;
+            facing.Normalize();
+
             try
             {
-                agent.SetDestinationFacing(dest);
+                // SetDestinationFacing(Vector3 dest, Vector3 facingWS, float, Speeds?)
+                agent.SetDestinationFacing(dest, facing, 1f, null);
                 return true;
             }
-            catch { /* try next */ }
+            catch { /* try reflection fallbacks */ }
 
             try
             {
@@ -1517,15 +1544,23 @@ namespace Oxide.Plugins
                 {
                     ParameterInfo[] ps = mi.GetParameters();
                     object[] args = new object[ps.Length];
+                    bool usedDest = false;
                     for (int i = 0; i < ps.Length; i++)
                     {
                         Type pt = ps[i].ParameterType;
                         if (pt == typeof(Vector3))
-                            args[i] = dest;
+                        {
+                            args[i] = usedDest ? facing : dest;
+                            usedDest = true;
+                        }
                         else if (pt == typeof(float))
-                            args[i] = 0f;
+                            args[i] = 1f;
                         else if (pt == typeof(bool))
                             args[i] = true;
+                        else if (Nullable.GetUnderlyingType(pt) != null)
+                            args[i] = null;
+                        else if (pt.IsEnum)
+                            args[i] = Enum.GetValues(pt).GetValue(0);
                         else if (pt.IsValueType)
                             args[i] = Activator.CreateInstance(pt);
                         else
@@ -1576,7 +1611,7 @@ namespace Oxide.Plugins
                 if (!NavMesh.SamplePosition(npc.transform.position + offset, out hit, 20f, NavMesh.AllAreas))
                     continue;
 
-                TryNpcSetDestination(agent, hit.position);
+                TryNpcSetDestination(npc, agent, hit.position);
             }
         }
 
