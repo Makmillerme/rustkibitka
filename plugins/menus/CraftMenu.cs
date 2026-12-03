@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.26")]
+    [Info("CraftMenu", "rustkibitka", "0.4.27")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -114,6 +114,7 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, List<CraftJob>> _queues = new Dictionary<ulong, List<CraftJob>>();
         private readonly Dictionary<ulong, Timer> _queueTimers = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, Timer> _benchTimers = new Dictionary<ulong, Timer>();
+        private readonly Dictionary<ulong, Timer> _refreshDebounce = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, ShieldWatch> _look = new Dictionary<ulong, ShieldWatch>();
         private readonly HashSet<ulong> _tipShown = new HashSet<ulong>();
 
@@ -160,6 +161,8 @@ namespace Oxide.Plugins
             public string QueueFront;
             public int FrontGen;
             public string GridSig = string.Empty;
+            /// <summary>Learned + can/grey + detail resources + free-craft; open-menu live sync.</summary>
+            public string LiveSig = string.Empty;
             public string LastClickKey;
             public float LastClickAt;
             public int TrackedWorkbench = -1;
@@ -351,6 +354,9 @@ namespace Oxide.Plugins
             foreach (var kv in _benchTimers)
                 kv.Value?.Destroy();
             _benchTimers.Clear();
+            foreach (var kv in _refreshDebounce)
+                kv.Value?.Destroy();
+            _refreshDebounce.Clear();
 
             foreach (BasePlayer player in BasePlayer.activePlayerList)
                 DestroyPlayerUi(player);
@@ -373,6 +379,12 @@ namespace Oxide.Plugins
             _look.Remove(player.userID);
             _tipShown.Remove(player.userID);
             _craftLayoutPass.Remove(player.userID);
+            Timer deb;
+            if (_refreshDebounce.TryGetValue(player.userID, out deb))
+            {
+                deb?.Destroy();
+                _refreshDebounce.Remove(player.userID);
+            }
         }
 
         private void DestroyPlayerUi(BasePlayer player)
@@ -813,14 +825,15 @@ namespace Oxide.Plugins
             }
         }
 
-        /// <summary>Stable partition: items with enough resources first, the rest keep their order.</summary>
+        /// <summary>Stable partition: craftable now (resources + workbench) first.</summary>
         private List<ItemBlueprint> SortCraftableFirst(BasePlayer player, List<ItemBlueprint> list)
         {
+            UiState st = player != null ? GetState(player) : null;
             var can = new List<ItemBlueprint>(list.Count);
             var rest = new List<ItemBlueprint>();
             for (int i = 0; i < list.Count; i++)
             {
-                if (MaxCraftable(player, list[i]) > 0) can.Add(list[i]);
+                if (CanCraftBp(player, st, list[i])) can.Add(list[i]);
                 else rest.Add(list[i]);
             }
             can.AddRange(rest);
@@ -1353,8 +1366,7 @@ namespace Oxide.Plugins
         private void AfterCraft(BasePlayer player, UiState st)
         {
             DrawQueue(player, st);
-            DrawDetail(player, st);
-            RefreshGridIfNeeded(player, st);
+            RefreshOpenMenu(player, st);
         }
 
         /// <summary>Ctrl + left click on a queue tile moves it one step forward (called from CmdCancel).</summary>
@@ -1747,6 +1759,44 @@ namespace Oxide.Plugins
             return false;
         }
 
+        private void OnTechTreeNodeUnlocked(Workbench workbench, TechTreeData.NodeInstance node, BasePlayer player, object unlocked)
+        {
+            ScheduleOpenRefresh(player, 0.05f);
+        }
+
+        private object OnPlayerStudyBlueprint(BasePlayer player, Item item)
+        {
+            // Hook runs before unlock — refresh shortly after the study completes.
+            if (player != null)
+            {
+                ulong id = player.userID;
+                timer.Once(0.2f, () =>
+                {
+                    BasePlayer p = BasePlayer.FindByID(id);
+                    ScheduleOpenRefresh(p, 0.05f);
+                });
+            }
+            return null;
+        }
+
+        private void OnItemAddedToContainer(ItemContainer container, Item item)
+        {
+            NotifyInventoryChanged(container);
+        }
+
+        private void OnItemRemovedFromContainer(ItemContainer container, Item item)
+        {
+            NotifyInventoryChanged(container);
+        }
+
+        private void NotifyInventoryChanged(ItemContainer container)
+        {
+            if (container == null) return;
+            BasePlayer player = container.playerOwner;
+            if (player == null) return;
+            ScheduleOpenRefresh(player, 0.15f);
+        }
+
         #endregion
 
         #region UI primitives
@@ -1986,7 +2036,8 @@ namespace Oxide.Plugins
             if (_benchTimers.TryGetValue(id, out existing) && existing != null && !existing.Destroyed)
                 return;
 
-            _benchTimers[id] = timer.Every(0.5f, () =>
+            // While craft is open: sync workbench, learned BPs, active/grey cards, detail resources.
+            _benchTimers[id] = timer.Every(0.35f, () =>
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (!IsOpen(p))
@@ -1996,25 +2047,117 @@ namespace Oxide.Plugins
                 }
 
                 UiState st = GetState(p);
+                bool wbChanged = false;
                 int level = GetWorkbenchLevel(p);
                 if (level == st.TrackedWorkbench)
                 {
                     st.BenchPending = level;
                     st.BenchPendingHits = 0;
-                    return;
                 }
-                // Require two identical samples before redraw — kills 0↔N flicker at zone edge.
-                if (level == st.BenchPending)
-                    st.BenchPendingHits++;
                 else
                 {
-                    st.BenchPending = level;
-                    st.BenchPendingHits = 1;
+                    // Two identical samples — kills 0↔N flicker at zone edge.
+                    if (level == st.BenchPending)
+                        st.BenchPendingHits++;
+                    else
+                    {
+                        st.BenchPending = level;
+                        st.BenchPendingHits = 1;
+                    }
+                    if (st.BenchPendingHits >= 2)
+                    {
+                        st.TrackedWorkbench = level;
+                        st.BenchPendingHits = 0;
+                        wbChanged = true;
+                    }
                 }
-                if (st.BenchPendingHits < 2) return;
-                st.TrackedWorkbench = level;
-                st.BenchPendingHits = 0;
-                DrawDetail(p, st);
+
+                string live = BuildLiveSignature(p, st);
+                if (!wbChanged && live == st.LiveSig)
+                    return;
+
+                RefreshOpenMenu(p, st, live);
+            });
+        }
+
+        private string BuildLiveSignature(BasePlayer player, UiState st)
+        {
+            int learned = CountLearned(player, FavKey);
+            for (int i = 0; i < _categoryOrder.Count; i++)
+                learned += CountLearned(player, _categoryOrder[i]);
+
+            string grid = GridSignature(BuildGridEntries(player, st));
+            string detail = DetailResourceSig(player, st);
+            char free = FreeCraftOn(player) ? 'F' : 'N';
+            return learned + "|" + grid + "|" + detail + "|wb" + st.TrackedWorkbench + "|" + free;
+        }
+
+        private string DetailResourceSig(BasePlayer player, UiState st)
+        {
+            CustomRecipe custom = ResolveCustom(st);
+            if (custom != null)
+            {
+                var sb = new System.Text.StringBuilder(64);
+                sb.Append('c').Append(custom.Key).Append(':');
+                for (int i = 0; i < custom.Ingredients.Count; i++)
+                {
+                    CustomIngredient ing = custom.Ingredients[i];
+                    if (ing == null) continue;
+                    sb.Append(ing.ItemId).Append('=')
+                        .Append(CountHaveSkinned(player, ing.ItemId, ing.SkinId, ing.StrictSkin))
+                        .Append(';');
+                }
+                sb.Append("w").Append(custom.Workbench);
+                return sb.ToString();
+            }
+
+            ItemBlueprint bp = FindBp(st.SelectedItemId);
+            if (bp?.ingredients == null)
+                return "0";
+
+            var s = new System.Text.StringBuilder(64);
+            for (int i = 0; i < bp.ingredients.Count; i++)
+            {
+                ItemAmount ia = bp.ingredients[i];
+                if (ia?.itemDef == null) continue;
+                s.Append(ia.itemid).Append('=').Append(CountHave(player, ia.itemDef)).Append(';');
+            }
+            s.Append("w").Append(bp.workbenchLevelRequired);
+            return s.ToString();
+        }
+
+        private void RefreshOpenMenu(BasePlayer player, UiState st = null, string liveSig = null)
+        {
+            if (!IsOpen(player)) return;
+            if (st == null) st = GetState(player);
+            int prevId = st.SelectedItemId;
+            string prevCustom = st.CustomKey;
+            SyncSelectionToVisible(player, st);
+            bool selChanged = prevId != st.SelectedItemId
+                || !string.Equals(prevCustom, st.CustomKey, StringComparison.Ordinal);
+            st.LiveSig = liveSig ?? BuildLiveSignature(player, st);
+            DrawCats(player, st);
+            if (selChanged)
+                DrawGrid(player, st);
+            else
+                RefreshGridIfNeeded(player, st);
+            DrawDetail(player, st);
+        }
+
+        private void ScheduleOpenRefresh(BasePlayer player, float delay = 0.12f)
+        {
+            if (player == null || !IsOpen(player)) return;
+            ulong id = player.userID;
+            Timer prev;
+            if (_refreshDebounce.TryGetValue(id, out prev) && prev != null && !prev.Destroyed)
+                prev.Destroy();
+
+            _refreshDebounce[id] = timer.Once(delay, () =>
+            {
+                _refreshDebounce.Remove(id);
+                BasePlayer p = BasePlayer.FindByID(id);
+                if (IsOpen(p))
+                    RefreshOpenMenu(p);
             });
         }
 
@@ -2118,6 +2261,7 @@ namespace Oxide.Plugins
             DrawQueue(player, st);
             DrawDetail(player, st);
             st.TrackedWorkbench = GetWorkbenchLevel(player);
+            st.LiveSig = BuildLiveSignature(player, st);
             EnsureBenchWatch(player);
         }
 
@@ -2157,7 +2301,7 @@ namespace Oxide.Plugins
             public bool Can;
         }
 
-        /// <summary>Learned items only; those with enough resources first, then the grey ones.</summary>
+        /// <summary>Learned items only; craftable (resources + workbench) first, then grey.</summary>
         private List<GridEntry> BuildGridEntries(BasePlayer player, UiState st)
         {
             var can = new List<GridEntry>();
@@ -2165,18 +2309,47 @@ namespace Oxide.Plugins
 
             foreach (ItemBlueprint bp in GetVisibleList(player, st))
             {
-                bool ok = MaxCraftable(player, bp) > 0;
+                bool ok = CanCraftBp(player, st, bp);
                 (ok ? can : rest).Add(new GridEntry { Bp = bp, Can = ok });
             }
 
             foreach (CustomRecipe recipe in VisibleCustom(player, st))
             {
-                bool ok = MaxCraftableCustom(player, recipe) > 0;
+                bool ok = CanCraftCustom(player, st, recipe);
                 (ok ? can : rest).Add(new GridEntry { Custom = recipe, Can = ok });
             }
 
             can.AddRange(rest);
             return can;
+        }
+
+        private int EffectiveWorkbench(UiState st, BasePlayer player)
+        {
+            if (st != null && st.TrackedWorkbench >= 0)
+                return st.TrackedWorkbench;
+            return GetWorkbenchLevel(player);
+        }
+
+        /// <summary>Active card = ingredients OK and workbench level OK (vanilla craft list behaviour).</summary>
+        private bool CanCraftBp(BasePlayer player, UiState st, ItemBlueprint bp)
+        {
+            if (player == null || bp?.targetItem == null) return false;
+            if (FreeCraftOn(player)) return true;
+            if (MaxCraftable(player, bp) <= 0) return false;
+            int need = bp.workbenchLevelRequired;
+            if (need > 0 && EffectiveWorkbench(st, player) < need)
+                return false;
+            return true;
+        }
+
+        private bool CanCraftCustom(BasePlayer player, UiState st, CustomRecipe recipe)
+        {
+            if (player == null || recipe == null) return false;
+            if (FreeCraftOn(player)) return true;
+            if (MaxCraftableCustom(player, recipe) <= 0) return false;
+            if (recipe.Workbench > 0 && EffectiveWorkbench(st, player) < recipe.Workbench)
+                return false;
+            return true;
         }
 
         private static string GridSignature(List<GridEntry> entries)
@@ -2994,7 +3167,7 @@ namespace Oxide.Plugins
             if (desc.Length > descLimit) desc = desc.Substring(0, descLimit - 3) + "...";
             Label(ui, h, desc, 12, FontReg, TextAnchor.UpperLeft, ColDim, TL(128f, 86f, RightW - 140f, hasStats ? 28f : 66f));
 
-            bool locked = !HasBlueprint(player, def);
+            bool locked = !PlayerCanSeeBp(player, bp);
             bool wbLow = !FreeCraftOn(player) && wbNeed > 0 && wbHave < wbNeed;
             if (!hasStats)
                 return;

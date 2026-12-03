@@ -2,16 +2,12 @@
 
 **Файл:** `plugins/rates/Stacks.cs`
 **Автор Info:** Hazyava
-**Поточна версія:** **1.1.0** (2026-12-03)
+**Поточна версія:** **1.1.1** (2026-12-03)
 
 ## Поведінка
-- `Enabled`, `DefaultStack` (5000), `ComponentStack` (50)
-- Явний словник `Stacks` для руди/дерева/тканини + smelted (fragments, refined, sulfur) + charcoal
-- Після explicit map: усі Component items → ComponentStack, skip `vehicle.*`
-- On unload: restore `_original` stackable
+- Explicit: wood/stones/*ore/refined/sulfur/charcoal → 5000
+- **cloth → 2000**, **metal.fragments → 1000** (ForceStack на LoadConfig)
+- Component → 50, skip `vehicle.*`
+- Unload restore
 
-## Deploy
-SCP → `/opt/rustkibitka/carbon/plugins/Stacks.cs` (auto-reload).
-Останній лог: resources=10→5000, components=51→50.
-
-Деталі релізу: `mem:stacks-smelted-components-2026-12-03`
+Деталі: `mem:stacks-smelted-components-2026-12-03`, `mem:craftmenu-live-sync-2026-12-03`

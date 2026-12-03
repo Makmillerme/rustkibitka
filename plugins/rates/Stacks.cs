@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Stacks", "Hazyava", "1.1.0")]
-    [Description("Farm/smelted resource stacks 5000; component stacks 50 (except vehicle parts).")]
+    [Info("Stacks", "Hazyava", "1.1.1")]
+    [Description("Farm stacks; cloth 2000; metal fragments 1000; components 50 (except vehicle parts).")]
     public class Stacks : RustPlugin
     {
         private Configuration _config;
@@ -22,8 +22,8 @@ namespace Oxide.Plugins
                 { "metal.ore", 5000 },
                 { "sulfur.ore", 5000 },
                 { "hq.metal.ore", 5000 },
-                { "cloth", 5000 },
-                { "metal.fragments", 5000 },
+                { "cloth", 2000 },
+                { "metal.fragments", 1000 },
                 { "metal.refined", 5000 },
                 { "sulfur", 5000 },
                 { "charcoal", 5000 }
@@ -63,11 +63,12 @@ namespace Oxide.Plugins
             EnsureStack("metal.ore", _config.DefaultStack);
             EnsureStack("sulfur.ore", _config.DefaultStack);
             EnsureStack("hq.metal.ore", _config.DefaultStack);
-            EnsureStack("cloth", _config.DefaultStack);
-            EnsureStack("metal.fragments", _config.DefaultStack);
             EnsureStack("metal.refined", _config.DefaultStack);
             EnsureStack("sulfur", _config.DefaultStack);
             EnsureStack("charcoal", _config.DefaultStack);
+            // Always apply these overrides (migrate old 5000 configs).
+            ForceStack("cloth", 2000);
+            ForceStack("metal.fragments", 1000);
 
             SaveConfig();
         }
@@ -76,6 +77,11 @@ namespace Oxide.Plugins
         {
             if (!_config.Stacks.ContainsKey(shortname))
                 _config.Stacks[shortname] = stack;
+        }
+
+        private void ForceStack(string shortname, int stack)
+        {
+            _config.Stacks[shortname] = stack;
         }
 
         protected override void SaveConfig() => Config.WriteObject(_config, true);
@@ -89,10 +95,17 @@ namespace Oxide.Plugins
             }
 
             ApplyStacks();
-            Puts("Stacks v1.1.0: resources=" + CountAppliedResources()
-                + " → " + _config.DefaultStack
+            Puts("Stacks v1.1.1: resources=" + CountAppliedResources()
+                + ", cloth=" + StackOf("cloth")
+                + ", metal.fragments=" + StackOf("metal.fragments")
                 + ", components=" + CountAppliedComponents()
                 + " → " + _config.ComponentStack);
+        }
+
+        private int StackOf(string shortname)
+        {
+            int v;
+            return _config.Stacks != null && _config.Stacks.TryGetValue(shortname, out v) ? v : 0;
         }
 
         private void Unload()
