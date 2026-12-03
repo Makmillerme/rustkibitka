@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.2.0")]
-    [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
+    [Info("Hazyava Bot", "Hazyava", "0.3.0")]
+    [Description("player.prefab bots: nameplate, team join, light retaliate AI")]
     public class HazyavaBot : RustPlugin
     {
         private const string Prefab = "assets/prefabs/player/player.prefab";
@@ -18,6 +19,9 @@ namespace Oxide.Plugins
 
         private static readonly int GroundMask = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed", "Default");
 
+        private static readonly FieldInfo DisplayNameField =
+            typeof(BasePlayer).GetField("_displayName", BindingFlags.Instance | BindingFlags.NonPublic);
+
         private readonly HashSet<ulong> _botSteamIds = new HashSet<ulong>();
         private readonly HashSet<ulong> _botNetIds = new HashSet<ulong>();
         private readonly HashSet<ulong> _dmgGuard = new HashSet<ulong>();
@@ -27,6 +31,118 @@ namespace Oxide.Plugins
         private class HazyavaBotTag : MonoBehaviour
         {
             public ulong SteamId;
+        }
+
+        /// <summary>Minimal combat: face attacker + fire held AttackEntity.</summary>
+        private class HazyavaBotBrain : MonoBehaviour
+        {
+            public BasePlayer Bot;
+            public BasePlayer Target;
+            public float NextShot;
+            public float AggroUntil;
+
+            private void Update()
+            {
+                if (Bot == null || Bot.IsDestroyed || Bot.IsDead())
+                {
+                    Destroy(this);
+                    return;
+                }
+
+                if (Target == null || Target.IsDestroyed || Target.IsDead() || Time.realtimeSinceStartup > AggroUntil)
+                {
+                    Target = null;
+                    return;
+                }
+
+                Vector3 to = Target.transform.position - Bot.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    Quaternion look = Quaternion.LookRotation(to.normalized);
+                    Bot.OverrideViewAngles(look.eulerAngles);
+                    Bot.eyes?.NetworkUpdate(look);
+                }
+
+                if (Time.realtimeSinceStartup < NextShot)
+                    return;
+
+                if (!EnsureWeapon(Bot))
+                    return;
+
+                AttackEntity atk = Bot.GetHeldEntity() as AttackEntity;
+                if (atk == null)
+                    return;
+
+                BaseProjectile gun = atk as BaseProjectile;
+                if (gun != null && gun.primaryMagazine != null)
+                {
+                    if (gun.primaryMagazine.contents <= 0)
+                        gun.primaryMagazine.contents = gun.primaryMagazine.capacity;
+                }
+
+                try { atk.ServerUse(); }
+                catch { /* ignore */ }
+
+                NextShot = Time.realtimeSinceStartup + 0.55f;
+                AggroUntil = Time.realtimeSinceStartup + 20f;
+                try { Bot.SendNetworkUpdate(); } catch { /* ignore */ }
+            }
+
+            private static bool EnsureWeapon(BasePlayer bot)
+            {
+                if (bot == null || bot.inventory == null)
+                    return false;
+
+                Item active = bot.GetActiveItem();
+                if (active != null && active.GetHeldEntity() is AttackEntity)
+                    return true;
+
+                ItemContainer belt = bot.inventory.containerBelt;
+                if (belt != null)
+                {
+                    for (int i = 0; i < belt.capacity; i++)
+                    {
+                        Item it = belt.GetSlot(i);
+                        if (it == null)
+                            continue;
+                        if (it.GetHeldEntity() is AttackEntity)
+                        {
+                            bot.UpdateActiveItem(it.uid);
+                            return true;
+                        }
+                    }
+                }
+
+                ItemDefinition def = ItemManager.FindItemDefinition("pistol.semiauto");
+                if (def == null)
+                    return false;
+
+                Item gun = ItemManager.Create(def, 1);
+                if (gun == null)
+                    return false;
+
+                if (!gun.MoveToContainer(belt))
+                {
+                    gun.Remove();
+                    return false;
+                }
+
+                ItemDefinition ammoDef = ItemManager.FindItemDefinition("ammo.pistol");
+                if (ammoDef != null)
+                {
+                    Item ammo = ItemManager.Create(ammoDef, 60);
+                    if (ammo != null && !ammo.MoveToContainer(bot.inventory.containerMain))
+                        ammo.Remove();
+                }
+
+                bot.UpdateActiveItem(gun.uid);
+                BaseProjectile proj = gun.GetHeldEntity() as BaseProjectile;
+                if (proj != null && proj.primaryMagazine != null)
+                    proj.primaryMagazine.contents = proj.primaryMagazine.capacity;
+
+                return true;
+            }
         }
 
         private void Init()
@@ -42,6 +158,7 @@ namespace Oxide.Plugins
             if (n > 0)
                 Puts("Purged orphan player-bots on init: " + n);
             timer.Every(2f, KeepBotsAwake);
+            Puts("HazyavaBot v0.3.0: nameplate + team auto-join + retaliate");
         }
 
         private void Unload()
@@ -83,7 +200,7 @@ namespace Oxide.Plugins
                 if (!SpawnNearAdmin(player, name))
                     player.ChatMessage("Не вдалося заспавнити бота — дивись лог HazyavaBot");
                 else
-                    player.ChatMessage("Бот «" + name + "» — viewinv / одягай як гравця. AI буде далі.");
+                    player.ChatMessage("Бот «" + name + "» — нік/команда/відстріл. /bot team — у твою команду.");
                 return;
             }
 
@@ -97,7 +214,23 @@ namespace Oxide.Plugins
                 return;
             }
 
-            player.ChatMessage(" /bot spawn [ім'я]\n /bot kill [ім'я] — без імені: усіх наших ботів");
+            if (sub == "team" || sub == "t")
+            {
+                BasePlayer bot = FindBotNear(player, 8f);
+                if (bot == null)
+                {
+                    player.ChatMessage("Поблизу немає нашого бота (до 8м). Підійди ближче.");
+                    return;
+                }
+
+                if (JoinAdminTeam(player, bot))
+                    player.ChatMessage("Бот «" + (bot.displayName ?? "?") + "» у твоїй команді.");
+                else
+                    player.ChatMessage("Не вдалося додати бота в команду.");
+                return;
+            }
+
+            player.ChatMessage(" /bot spawn [ім'я]\n /bot team — найближчого бота в команду\n /bot kill [ім'я]");
         }
 
         /// <summary>Private API for AdmPanel (Carbon Plugin.Call).</summary>
@@ -136,7 +269,7 @@ namespace Oxide.Plugins
             Vector3 p = SnapToGround(bot.transform.position);
             bot.MovePosition(p);
             bot.TransformChanged();
-            MakeDamageable(bot);
+            ApplyPresence(bot);
 
             try
             {
@@ -148,7 +281,8 @@ namespace Oxide.Plugins
             try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
         }
 
-        private static void MakeDamageable(BasePlayer bot)
+        /// <summary>Awake + nameplate visibility + active list (team invite / emotions).</summary>
+        private static void ApplyPresence(BasePlayer bot)
         {
             if (bot == null || bot.IsDestroyed)
                 return;
@@ -160,6 +294,15 @@ namespace Oxide.Plugins
 
             if (bot.lifestate != BaseCombatEntity.LifeState.Alive)
                 bot.lifestate = BaseCombatEntity.LifeState.Alive;
+
+            try
+            {
+                if (!BasePlayer.activePlayerList.Contains(bot))
+                    BasePlayer.activePlayerList.Add(bot);
+            }
+            catch { /* ignore */ }
+
+            try { BasePlayer.sleepingPlayerList.Remove(bot); } catch { /* ignore */ }
         }
 
         private void KeepBotsAwake()
@@ -169,8 +312,9 @@ namespace Oxide.Plugins
 
             foreach (BasePlayer bot in EnumerateOurBots())
             {
+                ApplyPresence(bot);
                 if (bot.IsSleeping())
-                    MakeDamageable(bot);
+                    ApplyPresence(bot);
             }
         }
 
@@ -201,10 +345,14 @@ namespace Oxide.Plugins
             if (dmg <= 0f)
                 return null;
 
+            BasePlayer attacker = info.InitiatorPlayer;
+            if (attacker != null && !attacker.IsNpc && attacker != victim)
+                Aggro(victim, attacker);
+
             _dmgGuard.Add(netKey);
             try
             {
-                MakeDamageable(victim);
+                ApplyPresence(victim);
 
                 float next = victim.health - dmg;
                 if (next <= 0f)
@@ -234,6 +382,23 @@ namespace Oxide.Plugins
             return true;
         }
 
+        private static void Aggro(BasePlayer bot, BasePlayer attacker)
+        {
+            if (bot == null || attacker == null)
+                return;
+
+            HazyavaBotBrain brain = bot.GetComponent<HazyavaBotBrain>();
+            if (brain == null)
+            {
+                brain = bot.gameObject.AddComponent<HazyavaBotBrain>();
+                brain.Bot = bot;
+            }
+
+            brain.Target = attacker;
+            brain.AggroUntil = Time.realtimeSinceStartup + 25f;
+            brain.NextShot = Time.realtimeSinceStartup + 0.35f;
+        }
+
         private BasePlayer SpawnBot(Vector3 pos, Quaternion rot, string displayName)
         {
             string name = string.IsNullOrWhiteSpace(displayName) ? "Бот" : displayName.Trim();
@@ -257,12 +422,17 @@ namespace Oxide.Plugins
                 if (bot.inventory != null)
                     bot.inventory.Strip();
 
+                GiveStarterLoadout(bot);
                 PlantOnGround(bot);
+                SetBotName(bot, name);
                 try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
                 NextTick(() =>
                 {
                     if (bot != null && !bot.IsDestroyed)
+                    {
                         PlantOnGround(bot);
+                        SetBotName(bot, name);
+                    }
                 });
             }
             catch (Exception ex)
@@ -275,6 +445,55 @@ namespace Oxide.Plugins
                  + " net=" + (bot.net != null ? bot.net.ID.Value.ToString() : "?")
                  + " at " + bot.transform.position);
             return bot;
+        }
+
+        private static void GiveStarterLoadout(BasePlayer bot)
+        {
+            if (bot == null || bot.inventory == null)
+                return;
+
+            ItemDefinition gunDef = ItemManager.FindItemDefinition("pistol.semiauto");
+            if (gunDef != null)
+            {
+                Item gun = ItemManager.Create(gunDef, 1);
+                if (gun != null && !gun.MoveToContainer(bot.inventory.containerBelt))
+                    gun.Remove();
+                else if (gun != null)
+                    bot.UpdateActiveItem(gun.uid);
+            }
+
+            ItemDefinition ammoDef = ItemManager.FindItemDefinition("ammo.pistol");
+            if (ammoDef != null)
+            {
+                Item ammo = ItemManager.Create(ammoDef, 60);
+                if (ammo != null && !ammo.MoveToContainer(bot.inventory.containerMain))
+                    ammo.Remove();
+            }
+        }
+
+        private static void SetBotName(BasePlayer bot, string name)
+        {
+            if (bot == null || string.IsNullOrEmpty(name))
+                return;
+
+            try
+            {
+                if (DisplayNameField != null)
+                    DisplayNameField.SetValue(bot, name);
+            }
+            catch { /* ignore */ }
+
+            try { bot.displayName = name; } catch { /* ignore */ }
+            try { bot._name = name; } catch { /* ignore */ }
+
+            try
+            {
+                if (ServerMgr.Instance != null && ServerMgr.Instance.persistance != null)
+                    ServerMgr.Instance.persistance.SetPlayerName(bot.userID, name);
+            }
+            catch { /* ignore */ }
+
+            try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
         }
 
         /// <summary>HumanNPC order: set userID before Spawn (same appearance seed for corpse).</summary>
@@ -304,6 +523,8 @@ namespace Oxide.Plugins
             try
             {
                 bot.Spawn();
+                SetBotName(bot, name);
+                ApplyPresence(bot);
                 return bot;
             }
             catch (ArgumentException ex)
@@ -361,6 +582,8 @@ namespace Oxide.Plugins
             }
 
             ApplyIdentity(bot, id, name);
+            SetBotName(bot, name);
+            ApplyPresence(bot);
             try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
             return bot;
         }
@@ -371,7 +594,7 @@ namespace Oxide.Plugins
             bot.SetFlag(BaseEntity.Flags.Reserved1, true);
             bot.userID = id;
             bot.UserIDString = id.ToString();
-            bot.displayName = name;
+            SetBotName(bot, name);
             EnsureTag(bot, id);
         }
 
@@ -426,6 +649,109 @@ namespace Oxide.Plugins
                 return true;
 
             return id >= BotIdMin && id <= BotIdMax;
+        }
+
+        private BasePlayer FindBotNear(BasePlayer admin, float radius)
+        {
+            if (admin == null)
+                return null;
+
+            BasePlayer best = null;
+            float bestSq = radius * radius;
+            Vector3 origin = admin.transform.position;
+
+            foreach (BasePlayer bot in EnumerateOurBots())
+            {
+                float sq = (bot.transform.position - origin).sqrMagnitude;
+                if (sq > bestSq)
+                    continue;
+                bestSq = sq;
+                best = bot;
+            }
+
+            return best;
+        }
+
+        private bool JoinAdminTeam(BasePlayer admin, BasePlayer bot)
+        {
+            if (admin == null || bot == null || RelationshipManager.ServerInstance == null)
+                return false;
+
+            try
+            {
+                RelationshipManager.PlayerTeam team = null;
+                if (admin.currentTeam != 0UL)
+                    team = RelationshipManager.ServerInstance.FindTeam(admin.currentTeam);
+
+                if (team == null)
+                {
+                    team = RelationshipManager.ServerInstance.CreateTeam();
+                    team.teamLeader = admin.userID;
+                    team.AddPlayer(admin);
+                }
+
+                if (bot.currentTeam != 0UL && bot.currentTeam != team.teamID)
+                {
+                    RelationshipManager.PlayerTeam old =
+                        RelationshipManager.ServerInstance.FindTeam(bot.currentTeam);
+                    try { old?.RemovePlayer((ulong)bot.userID); } catch { /* ignore */ }
+                    bot.currentTeam = 0UL;
+                }
+
+                if (!team.members.Contains(bot.userID))
+                    team.AddPlayer(bot);
+
+                bot.currentTeam = team.teamID;
+                try { team.MarkDirty(); } catch { /* ignore */ }
+                try { bot.SendNetworkUpdate(); } catch { /* ignore */ }
+                try { admin.SendNetworkUpdate(); } catch { /* ignore */ }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("JoinAdminTeam: " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Vanilla nearby invite — auto-accept for our bots.</summary>
+        private void OnTeamInvite(BasePlayer inviter, BasePlayer target)
+        {
+            if (inviter == null || target == null || !IsOurBotEntity(target))
+                return;
+
+            NextTick(() =>
+            {
+                if (inviter == null || inviter.IsDestroyed || target == null || target.IsDestroyed)
+                    return;
+                JoinAdminTeam(inviter, target);
+            });
+        }
+
+        private object OnTeamMemberInvite(RelationshipManager.PlayerTeam team, BasePlayer inviter, ulong targetId)
+        {
+            BasePlayer bot = FindAnyPlayer(targetId);
+            if (bot == null || !IsOurBotEntity(bot))
+                return null;
+
+            NextTick(() =>
+            {
+                if (bot == null || bot.IsDestroyed)
+                    return;
+                if (inviter != null && !inviter.IsDestroyed)
+                    JoinAdminTeam(inviter, bot);
+                else if (team != null)
+                {
+                    try
+                    {
+                        if (!team.members.Contains(bot.userID))
+                            team.AddPlayer(bot);
+                        bot.currentTeam = team.teamID;
+                    }
+                    catch { /* ignore */ }
+                }
+            });
+            return null;
         }
 
         /// <summary>HumanNPC-style world scan — fakes often missing from allPlayerList after detach/reload.</summary>
