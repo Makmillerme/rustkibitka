@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Oxide.Core.Plugins;
-using Rust;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.1.5")]
+    [Info("Hazyava Bot", "Hazyava", "0.1.6")]
     [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
     public class HazyavaBot : RustPlugin
     {
@@ -19,7 +18,9 @@ namespace Oxide.Plugins
 
         private static readonly int GroundMask = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed", "Default");
 
-        private readonly HashSet<ulong> _bots = new HashSet<ulong>();
+        private readonly HashSet<ulong> _botSteamIds = new HashSet<ulong>();
+        private readonly HashSet<ulong> _botNetIds = new HashSet<ulong>();
+        private readonly HashSet<ulong> _dmgGuard = new HashSet<ulong>();
         private ulong _nextBotId;
 
         private void Init()
@@ -31,10 +32,8 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            // Leftovers from failed Spawn() still sit in sleeper maps and block the same userID.
             PurgeOrphanBots();
-            // No client connection → game keeps putting player.prefab back to sleep (missed hitboxes).
-            timer.Every(1.5f, KeepBotsAwake);
+            timer.Every(2f, KeepBotsAwake);
         }
 
         private void Unload()
@@ -47,9 +46,7 @@ namespace Oxide.Plugins
             BasePlayer p = entity as BasePlayer;
             if (p == null)
                 return;
-            ulong id = (ulong)p.userID;
-            if (_bots.Remove(id))
-                Puts("Bot removed id=" + id);
+            ForgetBot(p);
         }
 
         private bool IsBotAdmin(BasePlayer player)
@@ -84,12 +81,15 @@ namespace Oxide.Plugins
 
             if (sub == "kill" || sub == "remove")
             {
-                int n = KillAllBots();
+                string filter = null;
+                if (args != null && args.Length > 1)
+                    filter = string.Join(" ", args, 1, args.Length - 1);
+                int n = KillBots(filter);
                 player.ChatMessage("Видалено ботів: " + n);
                 return;
             }
 
-            player.ChatMessage(" /bot spawn [ім'я]  — гравець-бот (player.prefab)\n /bot kill — прибрати всіх наших ботів");
+            player.ChatMessage(" /bot spawn [ім'я]\n /bot kill [ім'я] — без імені: усіх наших ботів");
         }
 
         /// <summary>Private API for AdmPanel (Carbon Plugin.Call).</summary>
@@ -105,12 +105,10 @@ namespace Oxide.Plugins
             fwd.Normalize();
 
             Vector3 pos = SnapToGround(admin.transform.position + fwd * 2.5f);
-
             BasePlayer bot = SpawnBot(pos, Quaternion.LookRotation(-fwd), displayName);
             return bot != null;
         }
 
-        /// <summary>Raycast down onto terrain/world/construction so bots do not hover.</summary>
         private static Vector3 SnapToGround(Vector3 pos)
         {
             Vector3 origin = pos + Vector3.up * 2f;
@@ -130,7 +128,6 @@ namespace Oxide.Plugins
             Vector3 p = SnapToGround(bot.transform.position);
             bot.MovePosition(p);
             bot.TransformChanged();
-
             MakeDamageable(bot);
 
             try
@@ -143,9 +140,6 @@ namespace Oxide.Plugins
             try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
         }
 
-        /// <summary>
-        /// Fake player.prefab has no connection → vanilla re-sleeps it; sleeper capsule ≠ standing mesh → «immortal».
-        /// </summary>
         private static void MakeDamageable(BasePlayer bot)
         {
             if (bot == null || bot.IsDestroyed)
@@ -162,65 +156,62 @@ namespace Oxide.Plugins
 
         private void KeepBotsAwake()
         {
-            if (_bots.Count == 0)
-                return;
-            foreach (ulong id in new List<ulong>(_bots))
+            foreach (BasePlayer bot in EnumerateOurBots())
             {
-                BasePlayer bot = FindAnyPlayer(id);
-                if (bot == null || bot.IsDestroyed)
-                {
-                    _bots.Remove(id);
-                    continue;
-                }
                 if (bot.IsSleeping())
                     MakeDamageable(bot);
             }
         }
 
-        /// <summary>Apply hits ourselves — disconnected BasePlayer often ignores vanilla OnAttacked.</summary>
+        /// <summary>
+        /// NEVER call Hurt() here — it re-enters this hook and crashed the dedicated (Timed Out).
+        /// Direct health write + Die/Kill only.
+        /// </summary>
         private object OnEntityTakeDamage(BasePlayer victim, HitInfo info)
         {
             if (victim == null || info == null || info.damageTypes == null)
                 return null;
-
-            ulong id = (ulong)victim.userID;
-            if (!IsHazyavaBot(id))
+            if (!IsOurBotEntity(victim))
                 return null;
 
-            MakeDamageable(victim);
+            ulong netKey = victim.net != null ? victim.net.ID.Value : (ulong)victim.userID;
+            if (_dmgGuard.Contains(netKey))
+                return true;
 
             float dmg = info.damageTypes.Total();
             if (dmg <= 0f)
                 return null;
 
+            _dmgGuard.Add(netKey);
             try
             {
-                victim.Hurt(dmg, DamageType.Bullet, info.Initiator, false);
+                MakeDamageable(victim);
+
+                float next = victim.health - dmg;
+                if (next <= 0f)
+                {
+                    victim.health = 0f;
+                    try
+                    {
+                        if (!victim.IsDead())
+                            victim.Die(info);
+                    }
+                    catch
+                    {
+                        try { victim.Kill(); } catch { /* ignore */ }
+                    }
+                }
+                else
+                {
+                    victim.health = next;
+                    try { victim.SendNetworkUpdate(); } catch { /* ignore */ }
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                PrintWarning("Bot Hurt failed: " + ex.Message);
-                victim.health = Mathf.Max(0f, victim.health - dmg);
+                _dmgGuard.Remove(netKey);
             }
 
-            if (victim.health <= 0f || victim.IsDead() || victim.IsWounded())
-            {
-                try
-                {
-                    if (!victim.IsDead())
-                        victim.Die(info);
-                }
-                catch
-                {
-                    try { victim.Kill(); } catch { /* ignore */ }
-                }
-            }
-            else
-            {
-                try { victim.SendNetworkUpdate(); } catch { /* ignore */ }
-            }
-
-            // We applied damage — block a second vanilla pass.
             return true;
         }
 
@@ -236,7 +227,6 @@ namespace Oxide.Plugins
             BaseEntity ent;
             try
             {
-                // startActive:false — avoids double-register in visibility/player ListHashSet on Spawn().
                 ent = GameManager.server.CreateEntity(Prefab, pos, rot, false);
             }
             catch (Exception ex)
@@ -255,17 +245,16 @@ namespace Oxide.Plugins
             }
 
             bot.enableSaving = false;
-            DetachFromPlayerLists(bot);
+            // Mark before Spawn so kill/damage can find us even if steam id stamp is flaky.
+            bot.SetFlag(BaseEntity.Flags.Reserved1, true);
 
-            // Pattern used by working kit/temp player spawns: Spawn, then stamp identity.
-            // Setting userID before Spawn often hits ListHashSet.Add duplicate (Name[userid]).
             try
             {
                 bot.Spawn();
             }
             catch (Exception ex)
             {
-                PrintWarning("Bot Spawn (pass1) failed: " + ex.Message);
+                PrintWarning("Bot Spawn failed: " + ex.Message);
                 try { bot.Kill(); } catch { /* ignore */ }
                 PurgePlayerId(id);
                 return null;
@@ -277,13 +266,13 @@ namespace Oxide.Plugins
                 bot.UserIDString = id.ToString();
                 bot.displayName = name;
                 bot.enableSaving = false;
+                bot.SetFlag(BaseEntity.Flags.Reserved1, true);
                 bot.InitializeHealth(100f, 100f);
                 bot.health = 100f;
                 if (bot.inventory != null)
                     bot.inventory.Strip();
 
                 PlantOnGround(bot);
-                // One more plant next tick — sleeper pose / collider settle after Spawn.
                 NextTick(() =>
                 {
                     if (bot != null && !bot.IsDestroyed)
@@ -298,17 +287,65 @@ namespace Oxide.Plugins
                 return null;
             }
 
-            _bots.Add(id);
-            Puts("Spawned player-bot «" + bot.displayName + "» id=" + id + " at " + bot.transform.position);
+            RememberBot(bot, id);
+            Puts("Spawned player-bot «" + bot.displayName + "» steam=" + id
+                 + " net=" + (bot.net != null ? bot.net.ID.Value.ToString() : "?")
+                 + " at " + bot.transform.position);
             return bot;
         }
 
-        private static void DetachFromPlayerLists(BasePlayer bot)
+        private void RememberBot(BasePlayer bot, ulong steamId)
+        {
+            _botSteamIds.Add(steamId);
+            if (bot != null && bot.net != null)
+                _botNetIds.Add(bot.net.ID.Value);
+        }
+
+        private void ForgetBot(BasePlayer bot)
         {
             if (bot == null)
                 return;
-            try { BasePlayer.sleepingPlayerList.Remove(bot); } catch { /* ignore */ }
-            try { BasePlayer.activePlayerList.Remove(bot); } catch { /* ignore */ }
+            ulong sid = (ulong)bot.userID;
+            _botSteamIds.Remove(sid);
+            if (bot.net != null)
+                _botNetIds.Remove(bot.net.ID.Value);
+        }
+
+        private bool IsOurBotEntity(BasePlayer bp)
+        {
+            if (bp == null || bp.IsDestroyed || bp.IsConnected)
+                return false;
+
+            if (bp.HasFlag(BaseEntity.Flags.Reserved1))
+                return true;
+
+            if (bp.net != null && _botNetIds.Contains(bp.net.ID.Value))
+                return true;
+
+            ulong id = (ulong)bp.userID;
+            if (_botSteamIds.Contains(id))
+                return true;
+
+            return id >= BotIdMin && id <= BotIdMax;
+        }
+
+        private IEnumerable<BasePlayer> EnumerateOurBots()
+        {
+            List<BasePlayer> list = new List<BasePlayer>();
+            void consider(BasePlayer bp)
+            {
+                if (IsOurBotEntity(bp) && !list.Contains(bp))
+                    list.Add(bp);
+            }
+
+            foreach (BasePlayer bp in BasePlayer.allPlayerList)
+                consider(bp);
+            foreach (BasePlayer bp in BasePlayer.sleepingPlayerList)
+                consider(bp);
+            foreach (BasePlayer bp in BasePlayer.activePlayerList)
+                consider(bp);
+
+            return list;
         }
 
         private ulong AllocBotId()
@@ -320,7 +357,7 @@ namespace Oxide.Plugins
                 ulong id = _nextBotId++;
                 if (FindAnyPlayer(id) != null)
                     continue;
-                if (_bots.Contains(id))
+                if (_botSteamIds.Contains(id))
                     continue;
                 return id;
             }
@@ -352,7 +389,6 @@ namespace Oxide.Plugins
 
         private void PurgePlayerId(ulong id)
         {
-            // Multiple passes: Find* + list scans (failed Spawn can leave ListHashSet ghosts).
             for (int pass = 0; pass < 3; pass++)
             {
                 BasePlayer existing = FindAnyPlayer(id);
@@ -361,58 +397,63 @@ namespace Oxide.Plugins
                 DetachFromPlayerLists(existing);
                 try { existing.Kill(); } catch { /* ignore */ }
             }
-            _bots.Remove(id);
+            _botSteamIds.Remove(id);
+        }
+
+        private static void DetachFromPlayerLists(BasePlayer bot)
+        {
+            if (bot == null)
+                return;
+            try { BasePlayer.sleepingPlayerList.Remove(bot); } catch { /* ignore */ }
+            try { BasePlayer.activePlayerList.Remove(bot); } catch { /* ignore */ }
         }
 
         private void PurgeOrphanBots()
         {
-            int n = 0;
-            List<BasePlayer> victims = new List<BasePlayer>();
-            void consider(BasePlayer bp)
-            {
-                if (bp == null || bp.IsDestroyed || bp.IsConnected)
-                    return;
-                ulong id = (ulong)bp.userID;
-                if (id >= BotIdMin && id <= BotIdMax && !victims.Contains(bp))
-                    victims.Add(bp);
-            }
-
-            foreach (BasePlayer bp in BasePlayer.allPlayerList)
-                consider(bp);
-            foreach (BasePlayer bp in BasePlayer.sleepingPlayerList)
-                consider(bp);
-            foreach (BasePlayer bp in BasePlayer.activePlayerList)
-                consider(bp);
-
-            for (int i = 0; i < victims.Count; i++)
-            {
-                DetachFromPlayerLists(victims[i]);
-                try { victims[i].Kill(); n++; } catch { /* ignore */ }
-            }
+            int n = KillBots(null);
             if (n > 0)
                 Puts("Purged orphan player-bots: " + n);
         }
 
         private int KillAllBots()
         {
-            int n = 0;
-            foreach (ulong id in new List<ulong>(_bots))
-            {
-                BasePlayer bot = FindAnyPlayer(id);
-                if (bot != null && !bot.IsDestroyed)
-                {
-                    DetachFromPlayerLists(bot);
-                    try { bot.Kill(); n++; } catch { /* ignore */ }
-                }
-                _bots.Remove(id);
-            }
-            PurgeOrphanBots();
-            return n;
+            return KillBots(null);
         }
 
-        private bool IsHazyavaBot(ulong userId)
+        /// <summary>Kill our bots; optional displayName substring filter (case-insensitive).</summary>
+        private int KillBots(string nameFilter)
         {
-            return _bots.Contains(userId) || (userId >= BotIdMin && userId <= BotIdMax);
+            string filter = string.IsNullOrWhiteSpace(nameFilter) ? null : nameFilter.Trim();
+            int n = 0;
+            foreach (BasePlayer bot in new List<BasePlayer>(EnumerateOurBots()))
+            {
+                if (filter != null)
+                {
+                    string dn = bot.displayName ?? string.Empty;
+                    if (dn.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
+                        continue;
+                }
+
+                ForgetBot(bot);
+                DetachFromPlayerLists(bot);
+                try
+                {
+                    bot.Kill();
+                    n++;
+                }
+                catch { /* ignore */ }
+            }
+
+            _botSteamIds.Clear();
+            _botNetIds.Clear();
+            // Re-remember survivors if a name filter was used.
+            if (filter != null)
+            {
+                foreach (BasePlayer bot in EnumerateOurBots())
+                    RememberBot(bot, (ulong)bot.userID);
+            }
+
+            return n;
         }
     }
 }
