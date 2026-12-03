@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Tool", "Hazyava", "1.8.3")]
+    [Info("Adm Tool", "Hazyava", "1.8.4")]
     [Description("Admin session core: perms + panel-only command gate (typed admin commands are refused)")]
     public class AdmTool : RustPlugin
     {
@@ -149,7 +149,7 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            Puts("AdmTool v1.8.3: session ON leaves god/creative/bow/safeweapons OFF until toggled");
+            Puts("AdmTool v1.8.4: session ON registers BowRockets gate; rockets stay OFF until /admin toggle");
             timer.Every(0.4f, SafeWeaponsTick);
             foreach (BasePlayer p in BasePlayer.activePlayerList)
                 EnsureNormalPlayerMode(p, announce: false);
@@ -408,8 +408,8 @@ namespace Oxide.Plugins
             else
                 _active.Remove(uid);
 
-            // Bow / combat / creative / safe-zone weapons: always start OFF; enable only via /admin toggles.
-            NotifyBowPlugin(uid, false);
+            // Register session with BowRockets (AdmToolSet); rockets themselves stay OFF until panel toggle.
+            NotifyBowPlugin(uid, on);
             try { AdmCombat?.Call("OnAdmSession", uid, on); } catch { /* ignore */ }
             SetSafeWeapons(player, false);
 

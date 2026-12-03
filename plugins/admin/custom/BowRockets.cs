@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Bow Rockets", "Hazyava", "1.1.1")]
+    [Info("Bow Rockets", "Hazyava", "1.1.2")]
     [Description("Fun: hunting/compound/crossbow fire a volley of rockets.")]
     public class BowRockets : RustPlugin
     {
@@ -75,22 +75,25 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
-            Puts("BowRockets v1.1.1: count=" + _config.RocketCount + " (use /admtool or /br)");
+            Puts("BowRockets v1.1.2: count=" + _config.RocketCount + " (session gate + /admin or /br)");
         }
 
         private static ulong Pid(BasePlayer player) => player == null ? 0UL : (ulong)player.userID;
 
-        /// <summary>Called by AdmTool via Plugin.Call(userId, on).</summary>
+        /// <summary>Called by AdmTool via Plugin.Call(userId, on) — session membership only.</summary>
         private void AdmToolSet(ulong userId, bool on)
         {
             if (on)
             {
                 _admTool.Add(userId);
-                _disabled.Remove(userId);
+                // Session ON must NOT auto-enable rockets (defaults OFF).
+                _disabled.Add(userId);
+                _optIn.Remove(userId);
             }
             else
             {
                 _admTool.Remove(userId);
+                _disabled.Remove(userId);
             }
         }
 
@@ -98,7 +101,12 @@ namespace Oxide.Plugins
         private void SetSessionBow(ulong userId, bool on)
         {
             if (!_admTool.Contains(userId))
-                return;
+            {
+                // Panel toggle before NotifyBowPlugin raced — still honor explicit ON.
+                if (!on)
+                    return;
+                _admTool.Add(userId);
+            }
             if (on)
                 _disabled.Remove(userId);
             else
