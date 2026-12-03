@@ -1,17 +1,18 @@
 # CraftMenu fav stars (2026-12-03)
 
-## 0.4.15 — center hover fix
-Facepunch item icons **ignore** `blocksRaycast: false` (still steal raycasts). Opaque hover-cover under the icon therefore only worked on the edges.
+## 0.4.16 — hover-only star
+True hover-only via full-cell `.Hit` + `craft_star_hover.png` (128², opaque star top-left ~7–28px, rest transparent):
+- `EnsureStarHoverPng()` loads `carbon/data/craft_star_hover.png` with **`FileStorage.server.StoreByCrc`** (post-Nov 2025; old `Store(bytes,type,id)` → CS1501).
+- `AddCardHit`: Button `NormalColor` α0 / `HighlightedColor` α0.95 tints the PNG → star appears only on card hover.
+- Removed always-on `AddStarReveal` ghost.
+- Fav corner button still toggles yellow fav on top.
 
-**Stack now:**
-1. Cell panel + icon/veil/selection (decor)
-2. Soft ghost star (if not fav) `Color 1 1 1 0.55`
-3. **Transparent full-cell `.Hit` ABOVE icon** → select; owns center raycasts
-4. Fav star button on top → click toggles yellow fav
+Repo: `plugins/menus/data/craft_star_hover.png` → organizer → `carbon/data/`.
 
-True “show only while hovering card” is not possible once hit is above the icon without always showing a ghost. Ghost is the compromise.
+## 0.4.15 — center hover fix (superseded)
+Item icons ignore `blocksRaycast:false`; transparent Hit above icon was required. Ghost was temporary compromise.
 
 ## Header Улюблене
 H=30 W=98 pad=12; star vertically centered.
 
-VPS: 0.4.15 loaded.
+VPS: 0.4.16 loaded, log `Star hover PNG ready crc=…`.

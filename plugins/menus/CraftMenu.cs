@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Oxide.Core;
 using Oxide.Core.Plugins;
@@ -9,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.15")]
+    [Info("CraftMenu", "rustkibitka", "0.4.16")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -95,6 +96,8 @@ namespace Oxide.Plugins
         private ConfigData _config;
         private StoredData _data;
         private Dictionary<string, string[]> _uk = new Dictionary<string, string[]>();
+        /// <summary>FileStorage CRC for craft_star_hover.png (star in corner, rest transparent).</summary>
+        private string _starHoverPng = string.Empty;
 
         private readonly List<ItemBlueprint> _allBps = new List<ItemBlueprint>();
         private readonly Dictionary<int, ItemBlueprint> _bpById = new Dictionary<int, ItemBlueprint>();
@@ -277,6 +280,7 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            EnsureStarHoverPng();
             RebuildCatalog();
             timer.Once(1f, () =>
             {
@@ -286,6 +290,33 @@ namespace Oxide.Plugins
             });
             // Client deletes Crafting-layer CUI when that screen closes — reinstall so the next Q works.
             timer.Every(0.5f, ReArmClosedMenus);
+        }
+
+        private void EnsureStarHoverPng()
+        {
+            if (!string.IsNullOrEmpty(_starHoverPng))
+                return;
+            try
+            {
+                string path = Path.Combine(Interface.Oxide.DataDirectory, "craft_star_hover.png");
+                if (!File.Exists(path))
+                {
+                    PrintWarning("Missing data/craft_star_hover.png — fav star shows only when favorited.");
+                    return;
+                }
+                byte[] bytes = File.ReadAllBytes(path);
+                // Post-Nov 2025: Store(byte[],…) removed — CRC id via StoreByCrc.
+                uint crc = (uint)FileStorage.server.StoreByCrc(
+                    CommunityEntity.ServerInstance.net.ID,
+                    FileStorage.Type.png,
+                    bytes);
+                _starHoverPng = crc.ToString();
+                Puts("Star hover PNG ready crc=" + _starHoverPng);
+            }
+            catch (Exception ex)
+            {
+                PrintWarning("Star hover PNG failed: " + ex.Message);
+            }
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -1569,31 +1600,47 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Ghost star under the transparent full-cell hit (item icons ignore BlocksRaycast, so hit sits above them).
-        /// Soft white when not favorited; fav button draws yellow on top when favorited.
+        /// Full-cell select hit above the item icon. Uses craft_star_hover.png (star only in corner):
+        /// invisible until hover (HighlightedColor), then the corner star appears.
         /// </summary>
-        private static void AddStarReveal(CuiElementContainer ui, string cellName, int itemId)
+        private void AddCardHit(CuiElementContainer ui, string cellName, int itemId)
         {
+            var button = new CuiButtonComponent
+            {
+                Command = "craftmenu.select " + itemId,
+                NormalColor = "1 1 1 0",
+                HighlightedColor = string.IsNullOrEmpty(_starHoverPng) ? "1 1 1 0" : "1 1 1 0.95",
+                PressedColor = "1 1 1 0.7",
+                SelectedColor = "1 1 1 0",
+                FadeDuration = 0.08f
+            };
+            if (string.IsNullOrEmpty(_starHoverPng))
+            {
+                ui.Add(new CuiElement
+                {
+                    Parent = cellName,
+                    Name = CellPrefix + itemId + ".Hit",
+                    Components = { button, Inset(0f) }
+                });
+                return;
+            }
+
+            // Button ColorBlock tints this PNG: star in top-left, rest transparent → hover-only star.
             ui.Add(new CuiElement
             {
                 Parent = cellName,
-                Name = StarPrefix + itemId + ".Reveal",
+                Name = CellPrefix + itemId + ".Hit",
                 Components =
                 {
-                    new CuiImageComponent
-                    {
-                        Sprite = "assets/icons/star.png",
-                        Material = "assets/icons/iconmaterial.mat",
-                        Color = "1 1 1 0.55",
-                        BlocksRaycast = false
-                    },
-                    Corner(3f, 3f, 16f, false, true)
+                    button,
+                    new CuiImageComponent { Png = _starHoverPng, Color = "1 1 1 1" },
+                    Inset(0f)
                 }
             });
         }
 
         /// <summary>
-        /// Clickable fav star on top. Yellow when favorited; invisible when not (reveal shows on card hover).
+        /// Clickable fav star on top. Yellow when favorited; invisible when not (card hit shows hover star).
         /// Only this control toggles favorites — selecting the card does not.
         /// </summary>
         private static void AddFavStar(CuiElementContainer ui, string cellName, int itemId, bool isFav)
@@ -1940,29 +1987,8 @@ namespace Oxide.Plugins
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
                     AddSelection(ui, cellName);
 
-                // Ghost under the hit so the star is visible across the whole card (icons eat raycasts).
-                if (!isFav)
-                    AddStarReveal(ui, cellName, id);
-                // Full-cell hit ABOVE the icon so center clicks/hover are not eaten by the item image.
-                ui.Add(new CuiElement
-                {
-                    Parent = cellName,
-                    Name = CellPrefix + id + ".Hit",
-                    Components =
-                    {
-                        new CuiButtonComponent
-                        {
-                            Command = "craftmenu.select " + id,
-                            // Always clear so the icon stays visible; still receives all raycasts.
-                            NormalColor = "0 0 0 0",
-                            HighlightedColor = "0 0 0 0",
-                            PressedColor = "0 0 0 0",
-                            SelectedColor = "0 0 0 0",
-                            FadeDuration = 0.06f
-                        },
-                        Inset(0f)
-                    }
-                });
+                // Full-cell hit ABOVE the icon: hover reveals corner star via PNG ColorBlock.
+                AddCardHit(ui, cellName, id);
                 // Corner fav control on top of hit — only this toggles favorites.
                 AddFavStar(ui, cellName, id, isFav);
             }
