@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.1.6")]
+    [Info("Hazyava Bot", "Hazyava", "0.1.7")]
     [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
     public class HazyavaBot : RustPlugin
     {
@@ -163,6 +163,21 @@ namespace Oxide.Plugins
             }
         }
 
+        /// <summary>Keep corpse body seed = living bot (playerSteamID drives ragdoll face/skin).</summary>
+        private void OnPlayerCorpseSpawned(BasePlayer player, PlayerCorpse corpse)
+        {
+            if (player == null || corpse == null || !IsOurBotEntity(player))
+                return;
+
+            try
+            {
+                corpse.playerSteamID = (ulong)player.userID;
+            }
+            catch { /* ignore */ }
+
+            try { corpse.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
+        }
+
         /// <summary>
         /// NEVER call Hurt() here — it re-enters this hook and crashed the dedicated (Timed Out).
         /// Direct health write + Die/Kill only.
@@ -244,9 +259,13 @@ namespace Oxide.Plugins
                 return null;
             }
 
+            // Identity BEFORE Spawn: living mesh + corpse both hash appearance from userID.
+            // (Spawn-then-stamp left the live model on the default seed → corpse looked different.)
             bot.enableSaving = false;
-            // Mark before Spawn so kill/damage can find us even if steam id stamp is flaky.
             bot.SetFlag(BaseEntity.Flags.Reserved1, true);
+            bot.userID = id;
+            bot.UserIDString = id.ToString();
+            bot.displayName = name;
 
             try
             {
@@ -262,6 +281,7 @@ namespace Oxide.Plugins
 
             try
             {
+                // Re-assert after Spawn (some paths rewrite identity).
                 bot.userID = id;
                 bot.UserIDString = id.ToString();
                 bot.displayName = name;
@@ -273,6 +293,7 @@ namespace Oxide.Plugins
                     bot.inventory.Strip();
 
                 PlantOnGround(bot);
+                try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
                 NextTick(() =>
                 {
                     if (bot != null && !bot.IsDestroyed)
