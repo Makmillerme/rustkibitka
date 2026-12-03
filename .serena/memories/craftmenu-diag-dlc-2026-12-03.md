@@ -1,21 +1,24 @@
-# CraftMenu 0.4.22 — blink fix + DLC catalog (2026-12-03)
+# CraftMenu paid unlocks + DLC (2026-12-03)
 
-## Blink root cause
-`ReArmClosedMenus` (every 0.5s) called `OpenUi` on wasStill→!still **without** `!IsOpen` → full DestroyUi+rebuild while menu already open → flicker.
+## 0.4.22
+- App DLC only (`steamDlc` / NeedsSteamDLC), skip steamItem+redirect → dlcPool=41, skipped=193.
 
-**Fix:** `if (wasStill && !still && !IsOpen(player)) OpenUi(player)`.
+## 0.4.26
+**Jungle / Item Store packs** — це `steamItem` + часто `isRedirectOf` + `NeedsSteamItem`, **не** `steamDlc`. Раніше всі відсікались.
 
-## Bench hysteresis
-`EnsureBenchWatch`: require **2 identical** workbench level samples before `DrawDetail` (stops 0↔N edge flicker).
+### Catalog
+- `IsSteamDlcCraft`: app DLC **або** steamItem/NeedsSteamItem (redirect дозволений).
+- VPS: `base=434, paidUnlockPool=234, skippedOther=0`.
 
-## DLC catalog
-- `_allBps` base (unchanged filter).
-- `_dlcBps` / `_dlcByCategory` / `_dlcItemIds`: `IsSteamDlcCraft` — not redirect, not steamItem, has `steamDlc` (no bypass) or `NeedsSteamDLC`.
-- `OwnsDlcFor`: `steamDlc.HasLicense(player)` then `PlatformService.PlayerOwnsDownloadableContent((ulong)userID, dlcAppID)`.
-- `GetCategoryList` / search / counts merge owned DLC; `TryEnqueueCraft` re-checks license.
-- VPS load: `base=434, dlcPool=41, skippedStoreOrRedirect=193`.
+### Ownership
+- `steamDlc.HasLicense(player)` / `PlayerOwnsDownloadableContent`.
+- `steamItem`: `player.blueprints.CheckSkinOwnership(steamItem.id, player)` (не userID — EncryptedValue CS1503).
 
-## Diag
-`craftmenu.diag` — admin or `craftmenu.diag` perm. Prints open/cat/visible/wb/dlc pools.
+### Visibility / craft
+- Paid pool: show/craft by `OwnsDlcFor` (без обовʼязкового tech-tree BP).
+- Base: `HasUnlocked` як раніше.
 
-Still skip pure steamItem + isRedirectOf.
+### UI
+- FramePadLeft 18 прибрано → рівний FramePad 8 (чорна смуга зліва).
+
+Diag: `craftmenu.diag`.

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.25")]
+    [Info("CraftMenu", "rustkibitka", "0.4.26")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -41,10 +41,9 @@ namespace Oxide.Plugins
         private const float MainH = 554f;
         // Vertical nudge of the main panel inside the Crafting-layer root (root is clipped so native top tabs + belt stay free).
         private const float TopShift = 10f;
-        // Do not shift the whole panel (LeftShift>0 clipped cats). Cover native strip via left frame pad instead.
+        // Do not shift the whole panel (LeftShift>0 clipped cats). Keep even frame pad (extra left made a black strip).
         private const float LeftShift = 0f;
         private const float FramePad = 8f;
-        private const float FramePadLeft = 18f;
         // Root sits between the native top tabs and the hotbar (CUI canvas 720px). Tune with a screenshot if needed.
         private const float RootMinY = 0.14f;
         private const float RootMaxY = 0.895f;
@@ -100,7 +99,7 @@ namespace Oxide.Plugins
         private Dictionary<string, string[]> _uk = new Dictionary<string, string[]>();
 
         private readonly List<ItemBlueprint> _allBps = new List<ItemBlueprint>();
-        /// <summary>Steam DLC pack craftables (NeedsSteamDLC / steamDlc); shown per-player via HasLicense.</summary>
+        /// <summary>Paid unlock crafts: steamDlc apps + steamItem store packs (Jungle etc.); filtered per-player.</summary>
         private readonly List<ItemBlueprint> _dlcBps = new List<ItemBlueprint>();
         private readonly HashSet<int> _dlcItemIds = new HashSet<int>();
         private readonly Dictionary<int, ItemBlueprint> _bpById = new Dictionary<int, ItemBlueprint>();
@@ -476,9 +475,9 @@ namespace Oxide.Plugins
                     _categoryOrder.Add(key);
             }
 
-            Puts("Catalog: base=" + _allBps.Count + ", dlcPool=" + _dlcBps.Count
+            Puts("Catalog: base=" + _allBps.Count + ", paidUnlockPool=" + _dlcBps.Count
                 + ", categories=" + _categoryOrder.Count + ", UA=" + _uk.Count
-                + ", skippedStoreOrRedirect=" + skipped);
+                + ", skippedOther=" + skipped);
         }
 
         private static void FillCategoryMap(List<ItemBlueprint> source, Dictionary<string, List<ItemBlueprint>> map)
@@ -512,16 +511,16 @@ namespace Oxide.Plugins
             return true;
         }
 
-        /// <summary>Craftable Steam DLC pack items (not store steamItem / redirects).</summary>
+        /// <summary>
+        /// Paid unlock crafts: Steam App DLC (steamDlc) and Item Store packs (steamItem),
+        /// e.g. Jungle Pack bamboo.barrel — often NeedsSteamItem + isRedirectOf.
+        /// </summary>
         private static bool IsSteamDlcCraft(ItemBlueprint bp)
         {
             ItemDefinition def = bp.targetItem;
             if (def == null || def.hidden || !bp.userCraftable)
                 return false;
-            if (def.isRedirectOf != null)
-                return false;
-            if (bp.NeedsSteamItem || def.steamItem != null)
-                return false;
+
             if (def.steamDlc != null)
             {
                 try
@@ -532,7 +531,15 @@ namespace Oxide.Plugins
                 catch { /* older builds */ }
                 return true;
             }
-            return bp.NeedsSteamDLC;
+
+            if (bp.NeedsSteamDLC)
+                return true;
+
+            // Item Store packs (Jungle, Furniture, …) — NOT the same as steamDlc app IDs.
+            if (bp.NeedsSteamItem || def.steamItem != null)
+                return true;
+
+            return false;
         }
 
         private bool IsDlcItem(int itemId) => _dlcItemIds.Contains(itemId);
@@ -540,42 +547,59 @@ namespace Oxide.Plugins
         private bool OwnsDlcFor(BasePlayer player, ItemDefinition def)
         {
             if (player == null || def == null) return false;
-            if (def.steamDlc == null)
+
+            if (def.steamDlc != null)
             {
-                // NeedsSteamDLC without steamDlc object — treat as owned if HasUnlocked (server BP).
-                return true;
+                try
+                {
+                    if (def.steamDlc.bypassLicenseCheck)
+                        return true;
+                }
+                catch { /* ignore */ }
+                try
+                {
+                    if (def.steamDlc.HasLicense(player))
+                        return true;
+                }
+                catch { /* ignore */ }
+                try
+                {
+                    ulong uid = (ulong)player.userID;
+                    if (PlatformService.Instance != null && PlatformService.Instance.IsValid
+                        && PlatformService.Instance.PlayerOwnsDownloadableContent(uid, def.steamDlc.dlcAppID))
+                        return true;
+                }
+                catch { /* ignore */ }
+                return false;
             }
-            try
+
+            if (def.steamItem != null)
             {
-                if (def.steamDlc.bypassLicenseCheck)
-                    return true;
+                try
+                {
+                    if (player.blueprints != null
+                        && player.blueprints.CheckSkinOwnership(def.steamItem.id, player))
+                        return true;
+                }
+                catch { /* ignore */ }
+                return false;
             }
-            catch { /* ignore */ }
-            try
-            {
-                // Current Rust: HasLicense(BasePlayer), not EncryptedValue userID.
-                if (def.steamDlc.HasLicense(player))
-                    return true;
-            }
-            catch { /* ignore */ }
-            try
-            {
-                ulong uid = (ulong)player.userID;
-                if (PlatformService.Instance != null && PlatformService.Instance.IsValid
-                    && PlatformService.Instance.PlayerOwnsDownloadableContent(uid, def.steamDlc.dlcAppID))
-                    return true;
-            }
-            catch { /* ignore */ }
-            return false;
+
+            // NeedsSteamDLC / NeedsSteamItem flag without steam object — defer to HasUnlocked.
+            return true;
         }
 
         private bool PlayerCanSeeBp(BasePlayer player, ItemBlueprint bp)
         {
             if (bp?.targetItem == null || player == null) return false;
-            if (!HasBlueprint(player, bp.targetItem)) return false;
-            if (IsDlcItem(bp.targetItem.itemid) && !OwnsDlcFor(player, bp.targetItem))
-                return false;
-            return true;
+            if (IsDlcItem(bp.targetItem.itemid))
+            {
+                // Store packs / app DLC appear with ownership (often no tech-tree research).
+                if (!OwnsDlcFor(player, bp.targetItem))
+                    return false;
+                return true;
+            }
+            return HasBlueprint(player, bp.targetItem);
         }
 
         private static string CategoryKey(ItemCategory cat)
@@ -1497,14 +1521,17 @@ namespace Oxide.Plugins
             if (!_config.Enabled || player == null || bp?.targetItem == null) return false;
             count = Mathf.Clamp(count, 1, _config.MaxCraftAmount);
 
-            if (!HasBlueprint(player, bp.targetItem))
+            if (IsDlcItem(bp.targetItem.itemid))
+            {
+                if (!OwnsDlcFor(player, bp.targetItem))
+                {
+                    player.ChatMessage("[Craft] Потрібен Steam DLC / pack: " + GetDisplayName(bp.targetItem));
+                    return false;
+                }
+            }
+            else if (!HasBlueprint(player, bp.targetItem))
             {
                 player.ChatMessage("[Craft] Немає креслення: " + GetDisplayName(bp.targetItem));
-                return false;
-            }
-            if (IsDlcItem(bp.targetItem.itemid) && !OwnsDlcFor(player, bp.targetItem))
-            {
-                player.ChatMessage("[Craft] Потрібен Steam DLC: " + GetDisplayName(bp.targetItem));
                 return false;
             }
 
@@ -2073,12 +2100,11 @@ namespace Oxide.Plugins
                 }
             });
 
-            // Asymmetric pad: extra left covers native craft strip without shifting UiMain (LeftShift clipped cats).
             Panel(ui, UiMain, null, ColFrame, new CuiRectTransformComponent
             {
                 AnchorMin = "0 0",
                 AnchorMax = "1 1",
-                OffsetMin = F(-FramePadLeft) + " " + F(-FramePad),
+                OffsetMin = F(-FramePad) + " " + F(-FramePad),
                 OffsetMax = F(FramePad) + " " + F(FramePad)
             });
 
