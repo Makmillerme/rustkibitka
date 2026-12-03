@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Stacks", "Hazyava", "1.1.3")]
-    [Description("Farm stacks: MF 5000; HQM+HQ ore 1000; cloth 2000; fuels; components 50.")]
+    [Info("Stacks", "Hazyava", "1.1.4")]
+    [Description("Farm stacks: MF 5000; HQM 1000; med 2x; fuels; components 50.")]
     public class Stacks : RustPlugin
     {
         private Configuration _config;
@@ -29,7 +29,10 @@ namespace Oxide.Plugins
                 { "charcoal", 5000 },
                 { "lowgradefuel", 1000 },
                 { "crude.oil", 500 },
-                { "diesel_barrel", 100 }
+                { "diesel_barrel", 100 },
+                { "bandage", 6 },
+                { "medical.honey.bandage", 6 },
+                { "syringe.medical", 4 }
             };
         }
 
@@ -76,6 +79,10 @@ namespace Oxide.Plugins
             ForceStack("lowgradefuel", 1000);
             ForceStack("crude.oil", 500);
             ForceStack("diesel_barrel", 100);
+            // Vanilla bandage 3 / syringe 2 → ×2
+            ForceStack("bandage", 6);
+            ForceStack("medical.honey.bandage", 6);
+            ForceStack("syringe.medical", 4);
 
             SaveConfig();
         }
@@ -102,9 +109,9 @@ namespace Oxide.Plugins
             }
 
             ApplyStacks();
-            Puts("Stacks v1.1.3: mf=" + StackOf("metal.fragments")
+            Puts("Stacks v1.1.4: mf=" + StackOf("metal.fragments")
                 + " hq.ore/refined=" + StackOf("hq.metal.ore") + "/" + StackOf("metal.refined")
-                + " metal.ore=" + StackOf("metal.ore")
+                + " bandage/syringe=" + StackOf("bandage") + "/" + StackOf("syringe.medical")
                 + " lgf/crude/diesel=" + StackOf("lowgradefuel") + "/" + StackOf("crude.oil") + "/" + StackOf("diesel_barrel")
                 + " cloth=" + StackOf("cloth")
                 + " components=" + CountAppliedComponents() + "→" + _config.ComponentStack);
