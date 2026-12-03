@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
+using Rust.Ai.Gen2;
 using UnityEngine;
 using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.1.2")]
+    [Info("Adm Panel", "Hazyava", "3.1.3")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -1448,26 +1450,31 @@ namespace Oxide.Plugins
             Puts("Admin NPC mortal+move netId=" + nid + " type=" + npc.GetType().Name + " hp=" + hp);
         }
 
+        private static RustNavMeshAgent GetNpcNav(NPCPlayer npc)
+        {
+            if (npc == null)
+                return null;
+            try
+            {
+                RustNavMeshAgent a = npc.NavAgent;
+                if (a != null)
+                    return a;
+            }
+            catch { /* ignore */ }
+            return npc.GetComponent<RustNavMeshAgent>();
+        }
+
         private static void EnableNpcMovement(NPCPlayer npc)
         {
             if (npc == null || npc.IsDestroyed)
                 return;
 
-            try
-            {
-                npc.CancelInvoke(npc.EnableNavAgent);
-            }
-            catch { /* ignore */ }
-
-            try
-            {
-                npc.EnableNavAgent();
-            }
-            catch { /* ignore */ }
-
-            NavMeshAgent agent = npc.NavAgent;
+            RustNavMeshAgent agent = GetNpcNav(npc);
             if (agent == null)
                 return;
+
+            try { agent.enabled = true; } catch { /* ignore */ }
+            try { agent.SetNavMeshEnabled(true); } catch { /* ignore */ }
 
             try
             {
@@ -1475,30 +1482,62 @@ namespace Oxide.Plugins
                 Vector3 pos = npc.transform.position;
                 if (NavMesh.SamplePosition(pos, out hit, 24f, NavMesh.AllAreas))
                 {
-                    agent.Warp(hit.position);
+                    try { agent.WarpToWorldPosition(hit.position); } catch { /* ignore */ }
                     npc.transform.position = hit.position;
                 }
-
-                agent.enabled = true;
-                agent.isStopped = false;
-                agent.updatePosition = true;
-                agent.updateRotation = true;
             }
-            catch
-            {
-                try
-                {
-                    agent.enabled = true;
-                    agent.isStopped = false;
-                }
-                catch { /* ignore */ }
-            }
+            catch { /* ignore */ }
 
             HumanNPC human = npc as HumanNPC;
             if (human != null && human.Brain != null)
             {
                 try { human.Brain.enabled = true; } catch { /* ignore */ }
             }
+        }
+
+        private static bool TryNpcSetDestination(RustNavMeshAgent agent, Vector3 dest)
+        {
+            if (agent == null)
+                return false;
+
+            // Prefer typed Gen2 APIs when present.
+            try
+            {
+                agent.SetDestinationFacing(dest);
+                return true;
+            }
+            catch { /* try next */ }
+
+            try
+            {
+                MethodInfo mi = agent.GetType().GetMethod(
+                    "SetDestinationWithParams",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (mi != null)
+                {
+                    ParameterInfo[] ps = mi.GetParameters();
+                    object[] args = new object[ps.Length];
+                    for (int i = 0; i < ps.Length; i++)
+                    {
+                        Type pt = ps[i].ParameterType;
+                        if (pt == typeof(Vector3))
+                            args[i] = dest;
+                        else if (pt == typeof(float))
+                            args[i] = 0f;
+                        else if (pt == typeof(bool))
+                            args[i] = true;
+                        else if (pt.IsValueType)
+                            args[i] = Activator.CreateInstance(pt);
+                        else
+                            args[i] = null;
+                    }
+                    mi.Invoke(agent, args);
+                    return true;
+                }
+            }
+            catch { /* ignore */ }
+
+            return false;
         }
 
         private void WanderAdminSpawnedNpcs()
@@ -1523,29 +1562,21 @@ namespace Oxide.Plugins
                 if (human != null && human.Brain != null && human.Brain.enabled)
                     continue;
 
-                NavMeshAgent agent = npc.NavAgent;
+                RustNavMeshAgent agent = GetNpcNav(npc);
                 if (agent == null || !agent.enabled)
                 {
                     EnableNpcMovement(npc);
-                    agent = npc.NavAgent;
-                    if (agent == null || !agent.enabled)
+                    agent = GetNpcNav(npc);
+                    if (agent == null)
                         continue;
                 }
-
-                if (agent.pathPending || agent.remainingDistance > 1.5f)
-                    continue;
 
                 Vector3 offset = new Vector3(UnityEngine.Random.Range(-14f, 14f), 0f, UnityEngine.Random.Range(-14f, 14f));
                 NavMeshHit hit;
                 if (!NavMesh.SamplePosition(npc.transform.position + offset, out hit, 20f, NavMesh.AllAreas))
                     continue;
 
-                try
-                {
-                    agent.isStopped = false;
-                    agent.SetDestination(hit.position);
-                }
-                catch { /* ignore */ }
+                TryNpcSetDestination(agent, hit.position);
             }
         }
 
