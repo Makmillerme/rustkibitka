@@ -1,17 +1,17 @@
 # CraftMenu fav stars (2026-12-03)
 
-## 0.4.18 — AddUI NRE fix (rollback PNG)
-FileStorage PNG on the grid Hit (`CuiImageComponent` **and** `CuiRawImageComponent` + Button ColorBlock) → client **RPC Error AddUI NRE**.
+## 0.4.19 — restore working 0.4.15 stack (no FileStorage)
+0.4.16–0.4.17 FileStorage PNG on Hit → **client AddUI NRE** → mass disconnects (Huggy Wuggy, Skilet, Kostochka) until 0.4.18 stripped PNG.
 
-**Working stack:**
-1. Cell + icon/veil (decor, blocksRaycast false where possible)
-2. Transparent full-cell `.Hit` ABOVE icon → select
-3. Corner `AddFavStar` (`assets/icons/star.png`): yellow if fav; else Normal α0 / Highlighted visible → hover only on the **corner**, not whole card
+**Stable stack (back):**
+1. Cell + icon/veil
+2. Soft ghost `AddStarReveal` (`assets/icons/star.png` α0.55) if not fav
+3. Transparent full-cell `.Hit`
+4. Corner `AddFavStar` (yellow if fav)
 
-True whole-card hover star via custom PNG is unsafe on this client build — do not reintroduce without a proven CUI pattern.
-`plugins/menus/data/craft_star_hover.png` unused by plugin for now.
+Do **not** put FileStorage PNG + ColorBlock on Hit again.
 
-## Header Улюблене
-H=30 W=98 pad=12.
+## Cargo plane (same day)
+`[event] assets/prefabs/npc/cargo plane/cargo_plane.prefab` at 12:50:54 — vanilla airdrop cargo plane, not a plugin.
 
-VPS: 0.4.18.
+VPS: 0.4.19.

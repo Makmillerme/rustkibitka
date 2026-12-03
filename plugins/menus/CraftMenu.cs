@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.18")]
+    [Info("CraftMenu", "rustkibitka", "0.4.19")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1569,8 +1569,31 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Full-cell select hit ABOVE the item icon (icons steal raycasts). Always transparent —
-        /// FileStorage PNG on Button/RawImage caused client AddUI NRE; hover star is FavStar only.
+        /// Soft ghost star (asset sprite — no FileStorage). Visible hint; FavStar draws yellow on top when favorited.
+        /// </summary>
+        private static void AddStarReveal(CuiElementContainer ui, string cellName, int itemId)
+        {
+            ui.Add(new CuiElement
+            {
+                Parent = cellName,
+                Name = StarPrefix + itemId + ".Reveal",
+                Components =
+                {
+                    new CuiImageComponent
+                    {
+                        Sprite = "assets/icons/star.png",
+                        Material = "assets/icons/iconmaterial.mat",
+                        Color = "1 1 1 0.55",
+                        BlocksRaycast = false
+                    },
+                    Corner(3f, 3f, 16f, false, true)
+                }
+            });
+        }
+
+        /// <summary>
+        /// Full-cell select hit ABOVE the item icon (icons steal raycasts). Always transparent.
+        /// Do not attach FileStorage PNG here — that caused client AddUI NRE / kicks.
         /// </summary>
         private static void AddCardHit(CuiElementContainer ui, string cellName, int itemId)
         {
@@ -1595,7 +1618,7 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Corner fav star: yellow when favorited; otherwise invisible until hover (HighlightedColor).
+        /// Corner fav star: yellow when favorited; otherwise transparent (ghost shows underneath).
         /// Only this control toggles favorites — selecting the card does not.
         /// </summary>
         private static void AddFavStar(CuiElementContainer ui, string cellName, int itemId, bool isFav)
@@ -1942,9 +1965,10 @@ namespace Oxide.Plugins
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
                     AddSelection(ui, cellName);
 
-                // Full-cell hit ABOVE the icon: hover reveals corner star via PNG ColorBlock.
+                // Ghost (if not fav) under transparent hit; fav star on top. No FileStorage PNG.
+                if (!isFav)
+                    AddStarReveal(ui, cellName, id);
                 AddCardHit(ui, cellName, id);
-                // Corner fav control on top of hit — only this toggles favorites.
                 AddFavStar(ui, cellName, id, isFav);
             }
 
