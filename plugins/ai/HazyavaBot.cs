@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.1.0")]
+    [Info("Hazyava Bot", "Hazyava", "0.1.1")]
     [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
     public class HazyavaBot : RustPlugin
     {
@@ -69,11 +69,10 @@ namespace Oxide.Plugins
                 string name = "Бот";
                 if (args != null && args.Length > 1)
                     name = string.Join(" ", args, 1, args.Length - 1);
-                BasePlayer bot = SpawnNearAdmin(player, name);
-                if (bot == null)
+                if (!SpawnNearAdmin(player, name))
                     player.ChatMessage("Не вдалося заспавнити бота");
                 else
-                    player.ChatMessage("Бот «" + bot.displayName + "» — viewinv / одягай як гравця. AI буде далі.");
+                    player.ChatMessage("Бот «" + name + "» — viewinv / одягай як гравця. AI буде далі.");
                 return;
             }
 
