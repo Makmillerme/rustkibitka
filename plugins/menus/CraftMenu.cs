@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.11")]
+    [Info("CraftMenu", "rustkibitka", "0.4.12")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -968,12 +968,9 @@ namespace Oxide.Plugins
             }
 
             CuiHelper.DestroyUi(player, StarPrefix + itemId);
-            if (nowFav)
-            {
-                var ui = new CuiElementContainer();
-                AddStar(ui, CellPrefix + itemId, itemId);
-                CuiHelper.AddUi(player, ui);
-            }
+            var starUi = new CuiElementContainer();
+            AddFavStar(starUi, CellPrefix + itemId, itemId, nowFav);
+            CuiHelper.AddUi(player, starUi);
         }
 
         private void CmdSearch(ConsoleSystem.Arg arg)
@@ -1563,13 +1560,35 @@ namespace Oxide.Plugins
             Outline(ui, UiSel, ColBlueEdge, 2f);
         }
 
-        private static void AddStar(CuiElementContainer ui, string cellName, int itemId)
+        /// <summary>
+        /// Vanilla-style fav star: hidden until hover when not favorited; yellow when favorited.
+        /// Drawn last on the cell so selection/veil do not steal the click.
+        /// </summary>
+        private static void AddFavStar(CuiElementContainer ui, string cellName, int itemId, bool isFav)
         {
+            // Transparent when idle (not fav); appears on hover. Favorited stays yellow.
+            string normal = isFav ? ColStar : "1 1 1 0";
+            string hover = isFav ? "1 0.92 0.45 1" : "1 1 1 0.92";
             ui.Add(new CuiElement
             {
                 Parent = cellName,
                 Name = StarPrefix + itemId,
-                Components = { new CuiImageComponent { Sprite = "assets/icons/star.png", Color = ColStar }, Corner(4f, 4f, 13f, false, true) }
+                Components =
+                {
+                    new CuiButtonComponent
+                    {
+                        Command = "craftmenu.fav " + itemId,
+                        Sprite = "assets/icons/star.png",
+                        Material = "assets/icons/iconmaterial.mat",
+                        NormalColor = normal,
+                        HighlightedColor = hover,
+                        PressedColor = ColStar,
+                        SelectedColor = isFav ? ColStar : "1 1 1 0",
+                        FadeDuration = 0.08f,
+                        ImageType = UnityEngine.UI.Image.Type.Simple
+                    },
+                    Corner(3f, 3f, 16f, false, true)
+                }
             });
         }
 
@@ -1886,10 +1905,10 @@ namespace Oxide.Plugins
                     Panel(ui, cellName, null, ColVeil, Inset(0f));
                 if (bp.amountToCreate > 1)
                     Label(ui, cellName, "x" + bp.amountToCreate, 10, FontBold, TextAnchor.LowerRight, ColDim, Inset(4f));
-                if (favs.Contains(id))
-                    AddStar(ui, cellName, id);
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
                     AddSelection(ui, cellName);
+                // Star last — above veil/selection so hover+click work like vanilla.
+                AddFavStar(ui, cellName, id, favs.Contains(id));
             }
 
             CommitPanel(player, ui, ref st.GridName, name);
