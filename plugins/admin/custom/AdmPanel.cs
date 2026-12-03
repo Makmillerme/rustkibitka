@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.2.3")]
+    [Info("Adm Panel", "Hazyava", "3.2.4")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -89,8 +89,11 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> _adminSpawnedNpcs = new HashSet<ulong>();
         /// <summary>Admin NPCs that ignore players until they take damage from a player.</summary>
         private readonly HashSet<ulong> _passiveUntilHurt = new HashSet<ulong>();
+        private readonly Dictionary<ulong, ulong> _aggroTarget = new Dictionary<ulong, ulong>();
+        private readonly Dictionary<ulong, float> _aggroBoostUntil = new Dictionary<ulong, float>();
         private static readonly int NpcGroundMask = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed", "Default");
         private Timer _npcWanderTimer;
+        private Timer _aggroBoostTimer;
 
         private class UiState
         {
@@ -232,6 +235,8 @@ namespace Oxide.Plugins
             timer.Once(2f, RebuildCatalog);
             _npcWanderTimer?.Destroy();
             _npcWanderTimer = timer.Every(8f, WanderAdminSpawnedNpcs);
+            _aggroBoostTimer?.Destroy();
+            _aggroBoostTimer = timer.Every(1f, BoostRecentAggro);
             try
             {
                 var names = new List<string>();
@@ -247,8 +252,12 @@ namespace Oxide.Plugins
         {
             _npcWanderTimer?.Destroy();
             _npcWanderTimer = null;
+            _aggroBoostTimer?.Destroy();
+            _aggroBoostTimer = null;
             _adminSpawnedNpcs.Clear();
             _passiveUntilHurt.Clear();
+            _aggroTarget.Clear();
+            _aggroBoostUntil.Clear();
             foreach (BasePlayer p in BasePlayer.activePlayerList)
                 DestroyUi(p);
         }
@@ -1470,6 +1479,8 @@ namespace Oxide.Plugins
             if (!string.IsNullOrEmpty(title))
             {
                 try { npc.displayName = title; } catch { /* ignore */ }
+                try { npc._name = title; } catch { /* ignore */ }
+                try { npc.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
             }
 
             float hp = 150f;
@@ -1627,12 +1638,125 @@ namespace Oxide.Plugins
             if (attacker == null || attacker.IsNpc)
                 return null;
 
-            // First player hit → allow normal aggro.
+            // First player hit → allow normal aggro + kick Brain (passive OnNpcTarget starved AI).
             _passiveUntilHurt.Remove(nid);
             Puts("Passive NPC aggro unlocked netId=" + nid + " by " + attacker.displayName);
+
+            NPCPlayer npc = entity as NPCPlayer;
+            if (npc != null && !npc.IsDestroyed)
+            {
+                ForceNpcAggro(npc, attacker);
+                _aggroTarget[nid] = (ulong)attacker.userID;
+                _aggroBoostUntil[nid] = Time.realtimeSinceStartup + 15f;
+            }
+
             return null;
         }
 
+        private void BoostRecentAggro()
+        {
+            if (_aggroBoostUntil.Count == 0)
+                return;
+
+            float now = Time.realtimeSinceStartup;
+            List<ulong> done = null;
+            foreach (KeyValuePair<ulong, float> kv in _aggroBoostUntil)
+            {
+                ulong nid = kv.Key;
+                if (now > kv.Value)
+                {
+                    if (done == null) done = new List<ulong>();
+                    done.Add(nid);
+                    continue;
+                }
+
+                BaseNetworkable bn = BaseNetworkable.serverEntities.Find(new NetworkableId(nid));
+                NPCPlayer npc = bn as NPCPlayer;
+                if (npc == null || npc.IsDestroyed)
+                {
+                    if (done == null) done = new List<ulong>();
+                    done.Add(nid);
+                    continue;
+                }
+
+                ulong tid;
+                if (!_aggroTarget.TryGetValue(nid, out tid))
+                    continue;
+                BasePlayer target = BasePlayer.FindByID(tid) ?? BasePlayer.FindSleeping(tid);
+                if (target == null || target.IsDestroyed || target.IsDead())
+                    continue;
+
+                ForceNpcAggro(npc, target);
+            }
+
+            if (done == null)
+                return;
+            for (int i = 0; i < done.Count; i++)
+            {
+                _aggroBoostUntil.Remove(done[i]);
+                _aggroTarget.Remove(done[i]);
+            }
+        }
+
+        private void ForceNpcAggro(NPCPlayer npc, BasePlayer attacker)
+        {
+            if (npc == null || npc.IsDestroyed || attacker == null || attacker.IsDestroyed)
+                return;
+
+            EnableNpcMovement(npc);
+
+            try
+            {
+                if (!string.IsNullOrEmpty(npc.displayName))
+                    npc.SendNetworkUpdateImmediate();
+            }
+            catch { /* ignore */ }
+
+            HumanNPC human = npc as HumanNPC;
+            if (human != null && human.Brain != null)
+            {
+                try { human.Brain.enabled = true; } catch { /* ignore */ }
+                try { human.Brain.AllowedToSleep = false; } catch { /* ignore */ }
+                try { human.Brain.ForceSetAge(0f); } catch { /* ignore */ }
+
+                try
+                {
+                    if (human.Brain.Senses != null && human.Brain.Senses.Memory != null)
+                        human.Brain.Senses.Memory.SetKnown(attacker, human, null);
+                }
+                catch { /* ignore */ }
+
+                try
+                {
+                    if (human.Brain.Events != null && human.Brain.Events.Memory != null)
+                    {
+                        int slot = human.Brain.Events.CurrentInputMemorySlot;
+                        human.Brain.Events.Memory.Entity.Set(attacker, slot);
+                    }
+                }
+                catch { /* ignore */ }
+
+                try
+                {
+                    if (human.Brain.Navigator != null)
+                        human.Brain.Navigator.SetDestination(attacker.transform.position, BaseNavigator.NavigationSpeed.Fast);
+                }
+                catch { /* ignore */ }
+            }
+
+            RustNavMeshAgent agent = GetNpcNav(npc);
+            TryNpcSetDestination(npc, agent, attacker.transform.position);
+
+            try
+            {
+                Vector3 to = attacker.transform.position - npc.transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
+                    npc.OverrideViewAngles(Quaternion.LookRotation(to.normalized).eulerAngles);
+                npc.SendNetworkUpdate();
+            }
+            catch { /* ignore */ }
+        }
 
         private static RustNavMeshAgent GetNpcNav(NPCPlayer npc)
         {
@@ -1806,6 +1930,8 @@ namespace Oxide.Plugins
             ulong nid = entity.net.ID.Value;
             _adminSpawnedNpcs.Remove(nid);
             _passiveUntilHurt.Remove(nid);
+            _aggroTarget.Remove(nid);
+            _aggroBoostUntil.Remove(nid);
         }
 
         private static void TopUpFuel(BaseEntity ent)

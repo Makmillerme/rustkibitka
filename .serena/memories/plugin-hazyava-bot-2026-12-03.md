@@ -1,11 +1,11 @@
-# HazyavaBot (plugins/ai)
+# HazyavaBot + bare bandit aggro
 
-## Version 0.3.0
-- **Nameplate:** `_displayName` reflection + `persistance.SetPlayerName` + `ApplyPresence` (EndSleeping, activePlayerList).
-- **Team:** `/bot team` + auto-join on `OnTeamInvite` / `OnTeamMemberInvite` via `CreateTeam()` + `AddPlayer`.
-- **Retaliate:** `HazyavaBotBrain` faces attacker, equips/fires AttackEntity; starter `pistol.semiauto` + ammo after Strip.
-- Damage still direct HP (no `Hurt()` recursion).
+## HazyavaBot 0.4.0
+- Timer AI (not MonoBehaviour): chase via MovePosition + manual HitInfo fire (ServerUse noop on fakes).
+- Chat feedback to attacker on hit; Puts `Bot hit`.
+- Nameplate `_displayName` + activePlayerList; `/bot team`.
 
-## History
-- 0.2.0 discover/kill + spawn primary/fallback + corpse stamp.
-- 0.1.x Carbon duplicate-key / kill-after-reload issues.
+## AdmPanel 3.2.4
+- Bare bandit: after `_passiveUntilHurt` unlock → `ForceNpcAggro` (Brain memory + Navigator + boost 15s).
+- Root cause: OnNpcTarget veto starved Brain; unlock alone left statue.
+- Logs 2026-12-03 ~18:02 showed unlock without return fire → this fix.
