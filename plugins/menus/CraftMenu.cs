@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.19")]
+    [Info("CraftMenu", "rustkibitka", "0.4.20")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -874,12 +874,15 @@ namespace Oxide.Plugins
             int itemId = arg.GetInt(0, 0);
             if (FindBp(itemId) == null) return;
 
+            // Craft only on a real double-click: item already selected + second click within DoubleClickSeconds.
             bool same = string.IsNullOrEmpty(st.CustomKey) && st.SelectedItemId == itemId;
-            if (RegisterClick(st, "i" + itemId) && same)
+            if (same && RegisterClick(st, "i" + itemId))
             {
-                CraftSelected(player, st); // double click on the selected item = craft
+                CraftSelected(player, st);
                 return;
             }
+            if (!same)
+                RegisterClick(st, "i" + itemId); // start / retarget the double-click window
 
             st.CustomKey = null;
             st.SelectedItemId = itemId;
@@ -893,13 +896,14 @@ namespace Oxide.Plugins
             DrawDetail(player, st);
         }
 
-        private const float DoubleClickSeconds = 0.7f;
+        /// <summary>Max gap for craft-on-double-click (was 0.7 — felt like two slow taps).</summary>
+        private const float DoubleClickSeconds = 0.35f;
 
-        /// <summary>CUI buttons have no double click: detect two clicks on the same cell within the window.</summary>
+        /// <summary>CUI has no native double-click — two clicks on the same key within DoubleClickSeconds.</summary>
         private static bool RegisterClick(UiState st, string key)
         {
             float now = Time.realtimeSinceStartup;
-            bool dbl = st.LastClickKey == key && now - st.LastClickAt <= DoubleClickSeconds;
+            bool dbl = st.LastClickKey == key && (now - st.LastClickAt) <= DoubleClickSeconds;
             st.LastClickKey = dbl ? null : key;
             st.LastClickAt = now;
             return dbl;
@@ -1569,31 +1573,8 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Soft ghost star (asset sprite — no FileStorage). Visible hint; FavStar draws yellow on top when favorited.
-        /// </summary>
-        private static void AddStarReveal(CuiElementContainer ui, string cellName, int itemId)
-        {
-            ui.Add(new CuiElement
-            {
-                Parent = cellName,
-                Name = StarPrefix + itemId + ".Reveal",
-                Components =
-                {
-                    new CuiImageComponent
-                    {
-                        Sprite = "assets/icons/star.png",
-                        Material = "assets/icons/iconmaterial.mat",
-                        Color = "1 1 1 0.55",
-                        BlocksRaycast = false
-                    },
-                    Corner(3f, 3f, 16f, false, true)
-                }
-            });
-        }
-
-        /// <summary>
-        /// Full-cell select hit ABOVE the item icon (icons steal raycasts). Always transparent.
-        /// Do not attach FileStorage PNG here — that caused client AddUI NRE / kicks.
+        /// Full-cell select + hover-only star. Facepunch pattern: Button ColorBlock tints asset Sprite
+        /// (Normal α0 / Highlighted visible). No FileStorage — that AddUI-NRE'd. Square cell → clean star.
         /// </summary>
         private static void AddCardHit(CuiElementContainer ui, string cellName, int itemId)
         {
@@ -1606,11 +1587,14 @@ namespace Oxide.Plugins
                     new CuiButtonComponent
                     {
                         Command = "craftmenu.select " + itemId,
-                        NormalColor = "0 0 0 0",
-                        HighlightedColor = "0 0 0 0",
-                        PressedColor = "0 0 0 0",
-                        SelectedColor = "0 0 0 0",
-                        FadeDuration = 0.06f
+                        Sprite = "assets/icons/star.png",
+                        Material = "assets/icons/iconmaterial.mat",
+                        NormalColor = "1 1 1 0",
+                        HighlightedColor = "1 1 1 0.45",
+                        PressedColor = "1 1 1 0.3",
+                        SelectedColor = "1 1 1 0",
+                        FadeDuration = 0.08f,
+                        ImageType = UnityEngine.UI.Image.Type.Simple
                     },
                     Inset(0f)
                 }
@@ -1618,8 +1602,8 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Corner fav star: yellow when favorited; otherwise transparent (ghost shows underneath).
-        /// Only this control toggles favorites — selecting the card does not.
+        /// Corner fav toggle above Hit. Yellow when favorited; else clear so card-hover star from Hit shows.
+        /// Click here only toggles favorites.
         /// </summary>
         private static void AddFavStar(CuiElementContainer ui, string cellName, int itemId, bool isFav)
         {
@@ -1643,7 +1627,7 @@ namespace Oxide.Plugins
                         FadeDuration = 0.08f,
                         ImageType = UnityEngine.UI.Image.Type.Simple
                     },
-                    Corner(3f, 3f, 16f, false, true)
+                    Corner(2f, 2f, 18f, false, true)
                 }
             });
         }
@@ -1965,9 +1949,7 @@ namespace Oxide.Plugins
                 if (string.IsNullOrEmpty(st.CustomKey) && id == st.SelectedItemId)
                     AddSelection(ui, cellName);
 
-                // Ghost (if not fav) under transparent hit; fav star on top. No FileStorage PNG.
-                if (!isFav)
-                    AddStarReveal(ui, cellName, id);
+                // Hover star = Hit ColorBlock + asset sprite; fav toggle = corner button on top.
                 AddCardHit(ui, cellName, id);
                 AddFavStar(ui, cellName, id, isFav);
             }
@@ -2133,11 +2115,14 @@ namespace Oxide.Plugins
             if (recipe == null) return;
 
             UiState st = GetState(player);
-            if (RegisterClick(st, "c" + recipe.Key) && st.CustomKey == recipe.Key)
+            bool same = st.CustomKey == recipe.Key;
+            if (same && RegisterClick(st, "c" + recipe.Key))
             {
                 CraftSelected(player, st);
                 return;
             }
+            if (!same)
+                RegisterClick(st, "c" + recipe.Key);
 
             st.CustomKey = recipe.Key;
             st.SelectedItemId = 0;

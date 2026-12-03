@@ -1,17 +1,11 @@
-# CraftMenu fav stars (2026-12-03)
+# CraftMenu fav / double-click (2026-12-03)
 
-## 0.4.19 — restore working 0.4.15 stack (no FileStorage)
-0.4.16–0.4.17 FileStorage PNG on Hit → **client AddUI NRE** → mass disconnects (Huggy Wuggy, Skilet, Kostochka) until 0.4.18 stripped PNG.
+## 0.4.20
+- **Double-click craft:** `DoubleClickSeconds` **0.7 → 0.35**; craft only if item already selected AND second click inside window (same for custom recipes).
+- **Hover star (safe):** full-cell Hit uses Facepunch ColorBlock + **`assets/icons/star.png`** (Normal α0 / Highlighted α0.45). No FileStorage PNG (that AddUI-NRE'd).
+- Corner `AddFavStar` still toggles fav (yellow when on).
+- Removed always-on ghost `AddStarReveal`.
 
-**Stable stack (back):**
-1. Cell + icon/veil
-2. Soft ghost `AddStarReveal` (`assets/icons/star.png` α0.55) if not fav
-3. Transparent full-cell `.Hit`
-4. Corner `AddFavStar` (yellow if fav)
+Research: Oxide/Facepunch CUI hover = Button `normalColor`/`highlightedColor` tinting the button’s own asset Sprite. Child/PNG atlas tricks are separate and broke clients here.
 
-Do **not** put FileStorage PNG + ColorBlock on Hit again.
-
-## Cargo plane (same day)
-`[event] assets/prefabs/npc/cargo plane/cargo_plane.prefab` at 12:50:54 — vanilla airdrop cargo plane, not a plugin.
-
-VPS: 0.4.19.
+VPS: 0.4.20.
