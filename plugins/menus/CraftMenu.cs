@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.9")]
+    [Info("CraftMenu", "rustkibitka", "0.4.10")]
     [Description("Native-style CUI craft menu (/craft): default client items, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -859,11 +859,19 @@ namespace Oxide.Plugins
         {
             BasePlayer player = arg.Player();
             if (player == null) return;
-            // Destroy our CUI first, then close the native craft screen.
-            // Do NOT ScheduleRearm here — that reopened the menu and made the X look broken.
-            // ReArmClosedMenus reinstalls the Crafting-layer UI after the view unlocks.
-            CloseUi(player);
+            // Menu lives on Crafting layer — close the whole craft screen (ours + native).
+            // Do NOT CloseUi/DestroyUi first: that peels off our overlay and leaves native craft open.
             player.SendConsoleCommand("inventory.togglecrafting");
+            _open.Remove(player.userID);
+            StopBenchWatch(player.userID);
+            // Wait until the client has closed + wiped Crafting CUI, then plant menu for next Q.
+            ulong id = player.userID;
+            timer.Once(0.9f, () =>
+            {
+                BasePlayer p = BasePlayer.FindByID(id);
+                if (p != null && p.IsConnected && CanUseMenu(p))
+                    OpenUi(p);
+            });
         }
 
         private void CmdCat(ConsoleSystem.Arg arg)
@@ -2564,9 +2572,8 @@ namespace Oxide.Plugins
 
         private void CloseButton(CuiElementContainer ui, string parent)
         {
-            // Named + drawn last so nothing in the header steals the click.
-            string close = Button(ui, parent, parent + ".Close", ColBtn, "craftmenu.close", TL(RightW - 40f, 8f, 30f, 30f));
-            Sprite(ui, close, "assets/icons/close.png", ColText, Inset(7f));
+            string close = Button(ui, parent, null, ColBtn, "craftmenu.close", TL(RightW - 36f, 10f, 26f, 26f));
+            Sprite(ui, close, "assets/icons/close.png", ColText, Inset(6f));
         }
 
         private void DrawHeader(CuiElementContainer ui, BasePlayer player, UiState st, ItemBlueprint bp, string detail)
