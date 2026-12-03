@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.2.1")]
+    [Info("Adm Panel", "Hazyava", "3.2.2")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -1041,6 +1041,7 @@ namespace Oxide.Plugins
             new[] { "sci_full", "Вчений (повний набір)", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_full_any.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "sci_excavator", "Вчений екскаватора", "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_excavator.prefab", "hazmatsuit", "4", "0", "" },
             new[] { "bandit_guard", "Охоронець бандитів", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "hoodie", "4", "0", "" },
+            new[] { "bandit_bare", "Бандит (без одягу)", "assets/rust.ai/agents/npcplayer/humannpc/banditguard/npc_bandit_guard.prefab", "burlap.shirt", "4", "0", "Той самий префаб, wear знято після спавну" },
             new[] { "tunnel", "Мешканець тунелів", "assets/rust.ai/agents/npcplayer/humannpc/tunneldweller/npc_tunneldweller.prefab", "hoodie", "4", "0", "" },
             new[] { "underwater", "Мешканець підводної бази", "assets/rust.ai/agents/npcplayer/humannpc/underwaterdweller/npc_underwaterdweller.prefab", "hoodie", "4", "0", "" }
         };
@@ -1438,7 +1439,7 @@ namespace Oxide.Plugins
             if (patrolHeli)
                 Puts("Spawned patrol heli netId=" + (ent.net != null ? ent.net.ID.Value.ToString() : "?") + " type=" + ent.GetType().Name);
 
-            ConfigureAdminSpawnedNpc(ent, e.Title);
+            ConfigureAdminSpawnedNpc(ent, e);
             TopUpFuel(ent);
             return true;
         }
@@ -1447,7 +1448,7 @@ namespace Oxide.Plugins
         /// Admin-spawned human NPCs: killable + NavMesh movement.
         /// Monument/RT NPCs are never tagged here.
         /// </summary>
-        private void ConfigureAdminSpawnedNpc(BaseEntity ent, string title)
+        private void ConfigureAdminSpawnedNpc(BaseEntity ent, SpawnEntry entry)
         {
             NPCPlayer npc = ent as NPCPlayer;
             if (npc == null || npc.net == null)
@@ -1456,6 +1457,7 @@ namespace Oxide.Plugins
             ulong nid = npc.net.ID.Value;
             _adminSpawnedNpcs.Add(nid);
 
+            string title = entry != null ? entry.Title : null;
             if (!string.IsNullOrEmpty(title))
             {
                 try { npc.displayName = title; } catch { /* ignore */ }
@@ -1482,8 +1484,47 @@ namespace Oxide.Plugins
 
             EnableNpcMovement(npc);
 
-            // Shopkeepers / mission NPCs have no combat brain — nudge roam via wander timer.
-            Puts("Admin NPC mortal+move netId=" + nid + " type=" + npc.GetType().Name + " hp=" + hp);
+            bool stripWear = entry != null
+                && (entry.Id == "npc:bandit_bare"
+                    || (entry.Shortname != null && entry.Shortname.Equals("bandit_bare", StringComparison.OrdinalIgnoreCase)));
+            if (stripWear)
+            {
+                // Loadout can fill wear a tick after Spawn — strip twice.
+                StripNpcWear(npc);
+                NextTick(() => StripNpcWear(npc));
+                timer.Once(0.5f, () => StripNpcWear(npc));
+            }
+
+            Puts("Admin NPC mortal+move netId=" + nid + " type=" + npc.GetType().Name + " hp=" + hp
+                 + (stripWear ? " stripWear" : string.Empty));
+        }
+
+        private static void StripNpcWear(NPCPlayer npc)
+        {
+            if (npc == null || npc.IsDestroyed || npc.inventory == null)
+                return;
+
+            try
+            {
+                ItemContainer wear = npc.inventory.containerWear;
+                if (wear != null)
+                {
+                    List<Item> copy = new List<Item>(wear.itemList);
+                    for (int i = 0; i < copy.Count; i++)
+                    {
+                        Item it = copy[i];
+                        if (it != null)
+                            it.Remove();
+                    }
+                }
+
+                try { npc.SV_ClothingChanged(); } catch { /* ignore */ }
+                try { npc.SendNetworkUpdate(); } catch { /* ignore */ }
+            }
+            catch (Exception)
+            {
+                /* ignore */
+            }
         }
 
 

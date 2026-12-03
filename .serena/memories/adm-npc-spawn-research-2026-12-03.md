@@ -1,16 +1,8 @@
 # AdmPanel NPC spawn
 
-## Version
-**3.1.5** — UA titles + item icons; shopkeeper/mission killable when admin-spawned.
+## 3.2.2
+- Tile **Бандит (без одягу)** (`npc:bandit_bare`): same `npc_bandit_guard` prefab; `StripNpcWear` after spawn (NextTick + 0.5s) + `SV_ClothingChanged`.
+- `ConfigureAdminSpawnedNpc(ent, SpawnEntry)` now takes full entry.
 
-## Why mission NPCs looked immortal
-`NPCShopKeeper` / `NPCMissionProvider` (Мисливець, Містер Людина-місія) ignore normal damage. Monument ones stay that way. AdmPanel tags only its spawns and forces `Hurt(dmg, Bullet, attacker, useProtection: false)` in `OnPlayerAttack`, returning true to cancel vanilla no-op.
-
-## Catalog
-NpcDefs titles are Ukrainian in-game style; icons via item shortnames + `ResolveNpcIcon` fallback.
-
-displayName set from Title on spawn.
-
-## AI folder (future `plugins/ai`)
-Best bases: roam/patrol/heavy scientists, bandit_guard, tunnel/underwater dwellers, peacekeeper.
-Avoid shopkeepers/missionproviders as combat AI base.
+## player.prefab skin mismatch
+Living mesh seed vs corpse `playerSteamID` — HazyavaBot must set `userID` before Spawn (primary) or stamp corpse; fallback Spawn-then-stamp can still desync looks.
