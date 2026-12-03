@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("Hazyava Bot", "Hazyava", "0.1.3")]
+    [Info("Hazyava Bot", "Hazyava", "0.1.4")]
     [Description("Custom bots on player.prefab: full player inventory (wear/belt/main) for future AI")]
     public class HazyavaBot : RustPlugin
     {
@@ -15,6 +15,8 @@ namespace Oxide.Plugins
         /// <summary>SteamID range reserved for our bots (never a real Steam account).</summary>
         private const ulong BotIdMin = 90000000000000000UL;
         private const ulong BotIdMax = 90000000000099999UL;
+
+        private static readonly int GroundMask = LayerMask.GetMask("Terrain", "World", "Construction", "Deployed", "Default");
 
         private readonly HashSet<ulong> _bots = new HashSet<ulong>();
         private ulong _nextBotId;
@@ -99,12 +101,44 @@ namespace Oxide.Plugins
                 fwd = Vector3.forward;
             fwd.Normalize();
 
-            Vector3 pos = admin.transform.position + fwd * 2.5f;
-            float ground = TerrainMeta.HeightMap.GetHeight(pos);
-            pos.y = Mathf.Max(ground, admin.transform.position.y) + 0.05f;
+            Vector3 pos = SnapToGround(admin.transform.position + fwd * 2.5f);
 
             BasePlayer bot = SpawnBot(pos, Quaternion.LookRotation(-fwd), displayName);
             return bot != null;
+        }
+
+        /// <summary>Raycast down onto terrain/world/construction so bots do not hover.</summary>
+        private static Vector3 SnapToGround(Vector3 pos)
+        {
+            Vector3 origin = pos + Vector3.up * 2f;
+            RaycastHit hit;
+            if (Physics.Raycast(origin, Vector3.down, out hit, 8f, GroundMask, QueryTriggerInteraction.Ignore))
+                pos.y = hit.point.y;
+            else
+                pos.y = TerrainMeta.HeightMap.GetHeight(pos);
+            return pos;
+        }
+
+        private static void PlantOnGround(BasePlayer bot)
+        {
+            if (bot == null || bot.IsDestroyed)
+                return;
+
+            Vector3 p = SnapToGround(bot.transform.position);
+            bot.MovePosition(p);
+            bot.TransformChanged();
+
+            try { bot.EndSleeping(); } catch { /* ignore */ }
+            try { bot.syncPosition = true; } catch { /* ignore */ }
+
+            try
+            {
+                if (bot.modelState != null)
+                    bot.modelState.onground = true;
+            }
+            catch { /* ignore */ }
+
+            try { bot.SendNetworkUpdateImmediate(); } catch { /* ignore */ }
         }
 
         private BasePlayer SpawnBot(Vector3 pos, Quaternion rot, string displayName)
@@ -165,12 +199,13 @@ namespace Oxide.Plugins
                 if (bot.inventory != null)
                     bot.inventory.Strip();
 
-                float g = TerrainMeta.HeightMap.GetHeight(bot.transform.position);
-                Vector3 p = bot.transform.position;
-                p.y = g + 0.05f;
-                bot.MovePosition(p);
-                bot.TransformChanged();
-                bot.SendNetworkUpdateImmediate();
+                PlantOnGround(bot);
+                // One more plant next tick — sleeper pose / collider settle after Spawn.
+                NextTick(() =>
+                {
+                    if (bot != null && !bot.IsDestroyed)
+                        PlantOnGround(bot);
+                });
             }
             catch (Exception ex)
             {
