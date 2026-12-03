@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.22")]
+    [Info("CraftMenu", "rustkibitka", "0.4.23")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -42,8 +42,8 @@ namespace Oxide.Plugins
         private const float MainH = 554f;
         // Vertical nudge of the main panel inside the Crafting-layer root (root is clipped so native top tabs + belt stay free).
         private const float TopShift = 10f;
-        // Shift the whole craft panel left so it covers the native category strip (not a fake side bar).
-        private const float LeftShift = 12f;
+        // Slight left bias to cover native strip without clipping category icons off-screen (was 12 → clipped).
+        private const float LeftShift = 0f;
         // Root sits between the native top tabs and the hotbar (CUI canvas 720px). Tune with a screenshot if needed.
         private const float RootMinY = 0.14f;
         private const float RootMaxY = 0.895f;
@@ -1009,31 +1009,46 @@ namespace Oxide.Plugins
             player.ChatMessage(msg);
         }
 
-        /// <summary>Ensures the Crafting-layer menu exists, then toggles the client craft screen (same as Q).</summary>
+        /// <summary>Toggle craft screen (Q). Close if our menu is up; otherwise open native first, then mount CUI.</summary>
         private void ToggleCraftScreen(BasePlayer player)
         {
             if (player == null) return;
-            OpenUi(player);
-            player.SendConsoleCommand("inventory.togglecrafting");
+            if (IsOpen(player))
+            {
+                CloseUi(player);
+                player.SendConsoleCommand("inventory.togglecrafting");
+                return;
+            }
+            ShowCraftScreen(player);
         }
 
+        /// <summary>
+        /// Open native Crafting layer first, then mount FCM after a short delay.
+        /// Parenting CUI to Crafting before the client creates that layer breaks layout (clipped cats / empty grid).
+        /// </summary>
         private void ShowCraftScreen(BasePlayer player)
         {
             if (player == null) return;
-            OpenUi(player);
             player.SendConsoleCommand("inventory.togglecrafting");
+            ScheduleOpenUi(player, 0.06f);
+            ScheduleOpenUi(player, 0.18f); // second pass once the layer is stable (first join)
         }
 
-        private void ScheduleRearm(BasePlayer player)
+        private void ScheduleOpenUi(BasePlayer player, float delay)
         {
             if (player == null) return;
             ulong id = player.userID;
-            timer.Once(0.6f, () =>
+            timer.Once(delay, () =>
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p != null && p.IsConnected && CanUseMenu(p))
                     OpenUi(p);
             });
+        }
+
+        private void ScheduleRearm(BasePlayer player)
+        {
+            ScheduleOpenUi(player, 0.6f);
         }
 
         private bool IsOpen(BasePlayer player) => player != null && _open.Contains(player.userID);
@@ -2078,8 +2093,9 @@ namespace Oxide.Plugins
             float viewW = GridW - pad * 2f;
             float viewH = GridH - pad * 2f;
             float cell = (viewW - bar - gap * (cols - 1)) / cols;
-            int rows = Mathf.CeilToInt(total / (float)cols);
-            float contentH = Mathf.Max(viewH, rows * (cell + gap) - gap);
+            int rows = Mathf.Max(0, Mathf.CeilToInt(total / (float)cols));
+            // Do not force contentH >= viewH — that left a huge empty scroll area for new players with few BPs.
+            float contentH = rows <= 0 ? 1f : Mathf.Max(1f, rows * (cell + gap) - gap);
 
             ui.Add(new CuiElement
             {
