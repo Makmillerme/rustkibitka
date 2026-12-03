@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.30")]
+    [Info("CraftMenu", "rustkibitka", "0.4.31")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -41,9 +41,8 @@ namespace Oxide.Plugins
         private const float MainH = 554f;
         // Vertical nudge of the main panel inside the Crafting-layer root (root is clipped so native top tabs + belt stay free).
         private const float TopShift = 10f;
-        // Shift entire UiMain left (both OffsetMin/Max). Not a fake left strip — whole menu moves.
-        // Canvas ~1280, MainW 1126 → ~77px side gutters; ~70 pulls the block left without going off-screen.
-        private const float LeftShift = 70f;
+        // Slight left nudge of the whole UiMain (both OffsetMin/Max). Keep small — 70 was too far.
+        private const float LeftShift = 18f;
         private const float FramePad = 8f;
         // Root sits between the native top tabs and the hotbar (CUI canvas 720px). Tune with a screenshot if needed.
         private const float RootMinY = 0.14f;
