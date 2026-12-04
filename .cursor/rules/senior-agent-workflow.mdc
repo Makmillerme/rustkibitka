@@ -28,6 +28,7 @@ alwaysApply: true
 - PowerShell.
 - Не запускай `local-start` / `npm run dev` без прохання (restart dedicated — лише коли треба для перевірки).
 - **user-serena** — код; **user-sequential-thinking** — план; **user-postgres-ops** — лише read-only на спільному VPS, без drop.
+- Перед незнайомим Oxide/Carbon API — `/rust-docs` (MCP rust-oxide-dev); зовнішні libs — `/ctx7` (Context7). Деталі: `docs/mcp-rust-context7.md`.
 - Не використовуй shadcn / next-devtools / shadcnspace для цього репо.
 
 Дотримуйся [local-first-then-vps.mdc](local-first-then-vps.mdc): спочатку локалка, VPS лише після перевірки.

@@ -17,4 +17,6 @@
 - Hostname сервера, `maxplayers`, `worldsize`, опис (UA/EN)
 - Чи відкривати порти Rust у firewall панелі провайдера одразу
 
+Docs MCP: `/ctx7` `/rust-docs` `/rust-mcp` — див. `docs/mcp-rust-context7.md`.
+
 Команда: **/init**

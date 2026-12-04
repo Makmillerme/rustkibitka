@@ -1,0 +1,15 @@
+---
+description: Use Context7 + rust-oxide-dev MCP for docs before guessing Rust/Carbon APIs
+globs: plugins/**/*.cs
+alwaysApply: false
+---
+
+# Docs-first для плагінів
+
+Перед новим hook / CUI / Oxide API у `plugins/**/*.cs`:
+
+1. MCP **rust-oxide-dev**: `rust_docs_search_hook` → `rust_docs_get_hook` (і за потреби examples).
+2. Зовнішні libs → MCP **context7** (`/ctx7`).
+3. Код — Serena; деплой — local-first + `c.reload`, **не** авто `rust_plugin_push`.
+
+Команди: `/rust-docs`, `/ctx7`, `/rust-mcp`. Деталі: `docs/mcp-rust-context7.md`.
