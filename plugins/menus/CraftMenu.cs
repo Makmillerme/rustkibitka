@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Network;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
@@ -10,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.35")]
+    [Info("CraftMenu", "rustkibitka", "0.4.36")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -112,7 +111,6 @@ namespace Oxide.Plugins
         private readonly HashSet<ulong> _open = new HashSet<ulong>();
         /// <summary>First craft open this session gets a late rebuild (Crafting-layer race).</summary>
         private readonly HashSet<ulong> _craftLayoutPass = new HashSet<ulong>();
-        private readonly HashSet<ulong> _ignoreCraftToggleCmd = new HashSet<ulong>();
         private readonly Dictionary<ulong, List<CraftJob>> _queues = new Dictionary<ulong, List<CraftJob>>();
         private readonly Dictionary<ulong, Timer> _queueTimers = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, Timer> _benchTimers = new Dictionary<ulong, Timer>();
@@ -136,9 +134,9 @@ namespace Oxide.Plugins
             public bool UseUkrainianNames = true;
             public bool BlockVanillaUserCraft = true;
             public float MaxQueueSeconds = 600f;
-            // Facepunch blocks remote keybinds. Q stays inventory.togglecrafting (native tabs/belt).
-            // Our menu sits on Overall with a vertical hole so Clan/Contacts/Inventory + hotbar stay clickable.
-            public string UiLayer = "Overall";
+            // Facepunch blocks remote keybinds. Q = client-only inventory.togglecrafting (never hits OnClientCommand).
+            // Parent to Crafting CUI: appears with that screen, covers vanilla body; clipped hole keeps tabs/belt.
+            public string UiLayer = "Crafting";
             public bool BindCraftKey = false;
             public string CraftKey = "q";
             public string VanillaCraftKeyBind = "inventory.togglecrafting";
@@ -256,10 +254,11 @@ namespace Oxide.Plugins
             if (string.IsNullOrEmpty(_config.ChatCommand)) _config.ChatCommand = "craft";
             if (string.IsNullOrWhiteSpace(_config.CraftKey)) _config.CraftKey = "q";
             _config.CraftKey = _config.CraftKey.Trim().ToLowerInvariant();
-            // 0.4.34+: migrate off Crafting parent (first-open race). Overlay kept if already set.
+            // 0.4.36: Overall+OnClientCommand cannot see Q (client-only). Stay on Crafting layer.
             if (string.IsNullOrWhiteSpace(_config.UiLayer)
-                || string.Equals(_config.UiLayer, "Crafting", StringComparison.OrdinalIgnoreCase))
-                _config.UiLayer = "Overall";
+                || string.Equals(_config.UiLayer, "Overall", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(_config.UiLayer, "Overlay", StringComparison.OrdinalIgnoreCase))
+                _config.UiLayer = "Crafting";
             _config.BindCraftKey = false;
             if (string.IsNullOrWhiteSpace(_config.VanillaCraftKeyBind)) _config.VanillaCraftKeyBind = "inventory.togglecrafting";
             SaveConfig();
@@ -304,8 +303,8 @@ namespace Oxide.Plugins
                 foreach (BasePlayer player in BasePlayer.activePlayerList)
                     ArmPlayer(player);
             });
-            // Overall CUI is not wiped by the client — sync close when the player leaves the craft screen.
-            timer.Every(0.35f, SyncOverallCraftLifecycle);
+            // Client deletes Crafting-layer CUI when that screen closes — reinstall so the next Q works.
+            timer.Every(0.5f, ReArmClosedMenus);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -327,14 +326,13 @@ namespace Oxide.Plugins
 
         private void OnPlayerSleepEnded(BasePlayer player) => ArmPlayer(player);
 
-        /// <summary>Cleanup only — do not OpenUi on connect (Overall would stick on screen).</summary>
+        /// <summary>Pre-install menu on Crafting layer. Q (client-only) creates that layer and our CUI shows with it.</summary>
         private void ArmPlayer(BasePlayer player)
         {
             if (player == null || !player.IsConnected || !CanUseMenu(player)) return;
             CuiHelper.DestroyUi(player, "FCM.Launch");
             CuiHelper.DestroyUi(player, "FCM.LaunchInv");
-            CuiHelper.DestroyUi(player, UiShield);
-            CloseUi(player);
+            OpenUi(player);
             MaybeTip(player);
         }
 
@@ -1058,13 +1056,12 @@ namespace Oxide.Plugins
             player.ChatMessage(msg);
         }
 
-        /// <summary>Toggle: our Overall menu + native craft chrome (tabs/belt) together.</summary>
+        /// <summary>Toggle craft screen (Q). Close if our menu is up; otherwise open native first, then mount CUI.</summary>
         private void ToggleCraftScreen(BasePlayer player)
         {
             if (player == null) return;
             if (IsOpen(player))
             {
-                BeginIgnoreCraftCmd(player);
                 CloseUi(player);
                 player.SendConsoleCommand("inventory.togglecrafting");
                 return;
@@ -1073,76 +1070,30 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Open native craft (for tabs/belt) and mount FCM on Overall immediately — no Crafting-parent race.
+        /// Open native Crafting layer first, then mount FCM after a short delay.
+        /// Parenting CUI to Crafting before the client creates that layer breaks layout (clipped cats / empty grid).
         /// </summary>
         private void ShowCraftScreen(BasePlayer player)
         {
             if (player == null) return;
-            BeginIgnoreCraftCmd(player);
             player.SendConsoleCommand("inventory.togglecrafting");
-            // NextTick: native chrome starts; Overall layout does not depend on Crafting parent.
+            // Mount after Crafting layer exists; force a second full OpenUi on first open (client race).
+            ScheduleOpenUi(player, 0.25f);
             ulong id = player.userID;
-            NextTick(() =>
-            {
-                BasePlayer p = BasePlayer.FindByID(id);
-                if (p != null && p.IsConnected && CanUseMenu(p))
-                    OpenUi(p);
-            });
-        }
-
-        private void BeginIgnoreCraftCmd(BasePlayer player)
-        {
-            if (player == null) return;
-            ulong id = player.userID;
-            _ignoreCraftToggleCmd.Add(id);
-            timer.Once(0.4f, () => _ignoreCraftToggleCmd.Remove(id));
-        }
-
-        /// <summary>
-        /// Official hook: OnClientCommand(Connection, string) — NOT (BasePlayer, string).
-        /// Q sends inventory.togglecrafting; we mount/dismount Overall and leave native alone (return null).
-        /// </summary>
-        private object OnClientCommand(Connection connection, string text)
-        {
-            if (connection == null || string.IsNullOrEmpty(text))
-                return null;
-
-            BasePlayer player = connection.player as BasePlayer;
-            if (player == null || !player.IsConnected || !CanUseMenu(player))
-                return null;
-
-            string cmd = text.Trim();
-            bool isCraftToggle = cmd.StartsWith("inventory.togglecrafting", StringComparison.OrdinalIgnoreCase);
-            bool isInvToggle = !isCraftToggle
-                && cmd.StartsWith("inventory.toggle", StringComparison.OrdinalIgnoreCase);
-
-            if (!isCraftToggle && !isInvToggle)
-                return null;
-
-            if (_ignoreCraftToggleCmd.Contains(player.userID))
-                return null;
-
-            ulong id = player.userID;
-            NextTick(() =>
+            timer.Once(0.55f, () =>
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p == null || !p.IsConnected || !CanUseMenu(p))
                     return;
-
-                if (isInvToggle)
+                if (!IsOpen(p))
                 {
-                    // Inventory tab / Tab key — close stuck Overall if craft chrome went away.
-                    if (IsOpen(p))
-                        CloseUi(p);
+                    OpenUi(p);
+                    _craftLayoutPass.Add(id);
                     return;
                 }
-
-                if (IsOpen(p))
-                    CloseUi(p);
-                else
+                if (_craftLayoutPass.Add(id))
                     OpenUi(p);
             });
-            return null;
         }
 
         private void ScheduleOpenUi(BasePlayer player, float delay)
@@ -2245,27 +2196,35 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Overall is not auto-wiped — close stuck menus if the player died/disconnected mid-frame.
-        /// Q sync is handled by OnClientCommand; do not OpenUi from look-detection (Crafting re-arm).
+        /// When the craft screen closes the client wipes Crafting-layer CUI. After the view unlocks, install the menu again for the next Q.
         /// </summary>
-        private void SyncOverallCraftLifecycle()
+        private void ReArmClosedMenus()
         {
             if (!_config.Enabled) return;
-            List<ulong> drop = null;
-            foreach (ulong id in _open)
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
             {
-                BasePlayer player = BasePlayer.FindByID(id);
-                if (player == null || !player.IsConnected || player.IsDead() || !CanUseMenu(player))
+                if (player == null || !player.IsConnected || !CanUseMenu(player)) continue;
+                ShieldWatch watch;
+                if (!_look.TryGetValue(player.userID, out watch))
                 {
-                    if (drop == null) drop = new List<ulong>();
-                    drop.Add(id);
-                    if (player != null)
-                        CloseUi(player);
+                    watch = new ShieldWatch { Eyes = player.eyes.rotation };
+                    _look[player.userID] = watch;
+                }
+
+                float ang = Quaternion.Angle(player.eyes.rotation, watch.Eyes);
+                bool wasStill = watch.Still;
+                bool still = ang < 6f;
+                watch.Still = still;
+                watch.Eyes = player.eyes.rotation;
+                // Leaving look-freeze usually means craft/inventory closed; client may have wiped Crafting CUI
+                // while server still had _open — soft-clear then reinstall for the next Q.
+                if (wasStill && !still)
+                {
+                    if (IsOpen(player))
+                        _open.Remove(player.userID);
+                    OpenUi(player);
                 }
             }
-            if (drop == null) return;
-            for (int i = 0; i < drop.Count; i++)
-                _open.Remove(drop[i]);
         }
 
         private void OpenUi(BasePlayer player)
@@ -2279,9 +2238,9 @@ namespace Oxide.Plugins
             CuiHelper.DestroyUi(player, UiShield);
             var ui = new CuiElementContainer();
 
-            // Overall + vertical hole: native Clan/Contacts/Inventory (top) and hotbar (bottom) stay clickable.
-            // Native craft body is covered by opaque ColFrame. Q still opens inventory.togglecrafting underneath.
-            string layer = string.IsNullOrWhiteSpace(_config.UiLayer) ? "Overall" : _config.UiLayer;
+            // Leave native top tabs (Clan/Contacts/Inventory) and belt uncovered so they stay clickable.
+            // Opaque ColFrame covers the native craft body. Parent MUST be Crafting — Q is client-only.
+            string layer = string.IsNullOrWhiteSpace(_config.UiLayer) ? "Crafting" : _config.UiLayer;
             ui.Add(new CuiElement
             {
                 Parent = layer,

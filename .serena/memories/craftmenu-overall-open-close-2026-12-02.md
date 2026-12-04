@@ -1,17 +1,15 @@
-# CraftMenu Overall + Q (open/close)
+# CraftMenu open/close (Q)
 
-## Current (0.4.35, db0b742)
-- `UiLayer = Overall` with clipped hole for Clan/Contacts/Inventory + hotbar.
-- Q = native `inventory.togglecrafting` (tabs/belt stay vanilla under overlay).
-- Hook must be **`OnClientCommand(Connection connection, string text)`** — NOT `(BasePlayer, string)` (never fired).
-- On `inventory.togglecrafting`: OpenUi/CloseUi via NextTick; return null (do not block native).
-- On `inventory.toggle`: CloseUi if open.
-- `_ignoreCraftToggleCmd` ignores echo from `/craft` / `BeginIgnoreCraftCmd` (~0.4s).
-- Do **not** OpenUi from Crafting look-detection (`SyncOverallCraftLifecycle`).
+## Root cause (2026-12-04)
+`inventory.togglecrafting` is a **client-only** F1 command. It never reaches `ConsoleNetwork.OnClientCommand`, so `OnClientCommand` **cannot** detect Q. Overall hybrid 0.4.34–0.4.35 was broken by design.
 
-## Deployed
-- Local `server/runtime` + VPS `/opt/rustkibitka` reloaded 0.4.35 (2026-12-04).
-- Git: `db0b742`.
+## Current (0.4.36)
+- Parent CUI to **`Crafting`** layer again (migrate Overall/Overlay → Crafting in LoadConfig).
+- `ArmPlayer` → `OpenUi` pre-install; Q creates Crafting and shows children.
+- `/craft`: togglecrafting + mount delays 0.25s / rebuild 0.55s (`_craftLayoutPass`).
+- `ReArmClosedMenus` every 0.5s: on leave look-freeze, soft-clear stale `_open` + `OpenUi` for next Q.
+- Clipped `RootMinY`/`RootMaxY` keeps Clan/Contacts/Inventory + belt clickable.
+- Do **not** rely on OnClientCommand for Q.
 
-## Retest
-Player presses Q → native craft chrome + Overall custom grid; Q again closes both.
+## Docs
+rust_docs + Crucible: inventory.togglecrafting = client UI only.
