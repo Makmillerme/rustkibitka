@@ -1,12 +1,17 @@
-# CraftMenu Overall hybrid 0.4.34 (2026-12-04)
+# CraftMenu Overall + Q (open/close)
 
-## Architecture
-- `UiLayer=Overall` (config migrates off `Crafting`).
-- Root still clipped `RootMinY=0.14` / `RootMaxY=0.895` — native Clan/Contacts/Inventory + hotbar clickable.
-- Q = `inventory.togglecrafting` (native chrome); FCM mounts on Overall via `OnClientCommand` sync + `/craft` `ShowCraftScreen`.
-- `BeginIgnoreCraftCmd` avoids double toggle when we send togglecrafting ourselves.
-- `ArmPlayer` no longer `OpenUi` on connect (would stick Overall on HUD).
-- `SyncOverallCraftLifecycle` replaces look-based Crafting re-arm.
+## Current (0.4.35, db0b742)
+- `UiLayer = Overall` with clipped hole for Clan/Contacts/Inventory + hotbar.
+- Q = native `inventory.togglecrafting` (tabs/belt stay vanilla under overlay).
+- Hook must be **`OnClientCommand(Connection connection, string text)`** — NOT `(BasePlayer, string)` (never fired).
+- On `inventory.togglecrafting`: OpenUi/CloseUi via NextTick; return null (do not block native).
+- On `inventory.toggle`: CloseUi if open.
+- `_ignoreCraftToggleCmd` ignores echo from `/craft` / `BeginIgnoreCraftCmd` (~0.4s).
+- Do **not** OpenUi from Crafting look-detection (`SyncOverallCraftLifecycle`).
 
-## Rollback
-- Git before this: `13504ad` on origin/main (pushed).
+## Deployed
+- Local `server/runtime` + VPS `/opt/rustkibitka` reloaded 0.4.35 (2026-12-04).
+- Git: `db0b742`.
+
+## Retest
+Player presses Q → native craft chrome + Overall custom grid; Q again closes both.
