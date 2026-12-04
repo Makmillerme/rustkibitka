@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.38")]
+    [Info("CraftMenu", "rustkibitka", "0.4.39")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -307,7 +307,7 @@ namespace Oxide.Plugins
                     ArmPlayer(player);
             });
             // Client deletes Crafting-layer CUI when that screen closes — reinstall so the next Q works.
-            timer.Every(0.25f, ReArmClosedMenus);
+            timer.Every(0.5f, ReArmClosedMenus);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -328,19 +328,6 @@ namespace Oxide.Plugins
         }
 
         private void OnPlayerSleepEnded(BasePlayer player) => ArmPlayer(player);
-
-        /// <summary>Backup relayout on input (covers Q while already look-frozen / AFK).</summary>
-        private void OnPlayerInput(BasePlayer player, InputState input)
-        {
-            if (player == null || input == null || !IsOpen(player)) return;
-            if (!input.WasJustPressed(BUTTON.FIRE_PRIMARY)
-                && !input.WasJustPressed(BUTTON.FIRE_SECONDARY)
-                && !input.WasJustPressed(BUTTON.RELOAD)
-                && !input.WasJustPressed(BUTTON.USE)
-                && !input.WasJustPressed(BUTTON.JUMP))
-                return;
-            ScheduleGridRelayout(player);
-        }
 
         /// <summary>Pre-install menu on Crafting layer. Q (client-only) creates that layer and our CUI shows with it.</summary>
         private void ArmPlayer(BasePlayer player)
@@ -2233,22 +2220,21 @@ namespace Oxide.Plugins
                 watch.Still = still;
                 watch.Eyes = player.eyes.rotation;
 
-                // Entered look-freeze ≈ craft/inventory UI up: remount on live Crafting layer + ScrollView relayout.
-                // ArmPlayer OpenUi alone is too early (no Crafting yet) — that is why Q showed a shifted grid.
-                if (!wasStill && still && !watch.GridRelayoutDone)
+                // One-shot: craft look-freeze started → fix ScrollView once (DrawGrid only, never full OpenUi).
+                // Full remount here caused the whole menu to blink on every camera move.
+                if (!wasStill && still && IsOpen(player) && !watch.GridRelayoutDone)
                 {
                     watch.GridRelayoutDone = true;
-                    OpenUi(player, scheduleRelayout: true);
+                    ScheduleGridRelayout(player);
                 }
 
-                // Leaving look-freeze: client wiped Crafting CUI — soft-clear and pre-arm for next Q (no early relayout).
                 if (wasStill && !still)
-                {
                     watch.GridRelayoutDone = false;
-                    if (IsOpen(player))
-                        _open.Remove(player.userID);
+
+                // Client wipes Crafting-layer CUI when craft closes. Re-arm only if our menu is gone.
+                // Never full-rebuild while already open — that caused the visible blink.
+                if (wasStill && !still && !IsOpen(player))
                     OpenUi(player, scheduleRelayout: false);
-                }
             }
         }
 
@@ -2325,29 +2311,22 @@ namespace Oxide.Plugins
         }
 
         /// <summary>
-        /// Rust CUI ScrollView: first paint on Crafting shifts ContentTransform until interaction.
-        /// Must run AFTER the craft screen exists (look-freeze or delayed /craft mount).
+        /// Single delayed DrawGrid after Crafting is up. No multi-shot spam, no full-menu remount.
         /// </summary>
         private void ScheduleGridRelayout(BasePlayer player)
         {
             if (player == null) return;
             ulong id = player.userID;
             if (!_gridRelayoutBusy.Add(id)) return;
-            timer.Once(0.7f, () => _gridRelayoutBusy.Remove(id));
-
-            float[] delays = { 0.05f, 0.12f, 0.28f, 0.5f };
-            for (int i = 0; i < delays.Length; i++)
+            timer.Once(0.2f, () =>
             {
-                float delay = delays[i];
-                timer.Once(delay, () =>
-                {
-                    BasePlayer p = BasePlayer.FindByID(id);
-                    if (!IsOpen(p)) return;
-                    UiState st = GetState(p);
-                    st.GridSig = null;
-                    DrawGrid(p, st);
-                });
-            }
+                _gridRelayoutBusy.Remove(id);
+                BasePlayer p = BasePlayer.FindByID(id);
+                if (!IsOpen(p)) return;
+                UiState st = GetState(p);
+                st.GridSig = null;
+                DrawGrid(p, st);
+            });
         }
 
         private void DrawCats(BasePlayer player, UiState st)
