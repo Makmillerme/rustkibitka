@@ -1,16 +1,12 @@
-# CraftMenu 0.4.0: Overall open/close without text shield (2026-12-02)
+# CraftMenu Overall hybrid 0.4.34 (2026-12-04)
 
-User rejected the FCM.Shield text cover ("ВАНІЛЬНИЙ КРАФТ ВИМКНЕНО").
+## Architecture
+- `UiLayer=Overall` (config migrates off `Crafting`).
+- Root still clipped `RootMinY=0.14` / `RootMaxY=0.895` — native Clan/Contacts/Inventory + hotbar clickable.
+- Q = `inventory.togglecrafting` (native chrome); FCM mounts on Overall via `OnClientCommand` sync + `/craft` `ShowCraftScreen`.
+- `BeginIgnoreCraftCmd` avoids double toggle when we send togglecrafting ourselves.
+- `ArmPlayer` no longer `OpenUi` on connect (would stick Overall on HUD).
+- `SyncOverallCraftLifecycle` replaces look-based Crafting re-arm.
 
-Desired UX: our menu opens over the native craft screen → native closes → our menu stays and can open/close.
-
-Implementation:
-- Menu always on CUI layer Overall (above native) with blur + cursor.
-- OpenOurMenu(closeNative): OpenUi then optionally inventory.togglecrafting + EndLooting (debounced 0.8s). closeNative=true only from Crafting-layer click, OnClientCommand, CanCraft/OnItemCraft.
-- CloseOurMenu: DestroyUi only + reinstall invisible Crafting trigger. Does NOT togglecrafting (would reopen vanilla).
-- Toggle via Q bind → craftmenu.toggle, /craft, side КРАФТ button.
-- FCM.Shield is now a fully transparent fullscreen button on Crafting (no text). One click → OpenOurMenu(closeNative:true).
-- CanCraft still returns false for everyone except craftmenu.bypass.
-- Free craft remains AdmCreative-only.
-
-VPS untouched.
+## Rollback
+- Git before this: `13504ad` on origin/main (pushed).
