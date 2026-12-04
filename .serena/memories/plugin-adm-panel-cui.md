@@ -1,12 +1,6 @@
-# AdmPanel CUI
+# AdmPanel
 
-**Файл:** `plugins/admin/custom/AdmPanel.cs`
-**Версія:** **3.1.0**
-
-## Spawn
-- Категорії: custom, Vehicles (Техніка), **Npc (НПС)**, потім ItemCategory…
-- Vehicles: VehicleDefs → `veh:`
-- Npc: NpcDefs → `npc:` (Bradley, patrol heli, scientists)
-- Items: `item:shortname`
-
-Деталі NPC: `mem:adm-npc-spawn-research-2026-12-03`.
+## 3.2.5 (2026-12-04)
+- Rust 2637: removed `NPCPlayer.SV_ClothingChanged` (compile fail → `/admin` dead).
+- Strip wear: `SendNetworkUpdate` only.
+- Still: bandit_bare passiveUntilHurt + ForceNpcAggro (3.2.4).

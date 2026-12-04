@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.32")]
+    [Info("CraftMenu", "rustkibitka", "0.4.33")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -978,11 +978,14 @@ namespace Oxide.Plugins
             if (args != null && args.Length > 0 && args[0].Equals("search", StringComparison.OrdinalIgnoreCase))
             {
                 st.Search = args.Length > 1 ? string.Join(" ", args.Skip(1).ToArray()) : string.Empty;
+                player.ChatMessage("CraftMenu: пошук → відкриваю.");
                 ShowCraftScreen(player);
                 return;
             }
 
+            bool wasOpen = IsOpen(player);
             ToggleCraftScreen(player);
+            player.ChatMessage(wasOpen ? "CraftMenu: закрито." : "CraftMenu: відкриваю.");
         }
 
         private void CmdToggle(ConsoleSystem.Arg arg)
@@ -1072,10 +1075,10 @@ namespace Oxide.Plugins
         {
             if (player == null) return;
             player.SendConsoleCommand("inventory.togglecrafting");
-            // Mount after Crafting layer exists; one extra rebuild on first open this session (race).
-            ScheduleOpenUi(player, 0.14f);
+            // Mount after Crafting layer exists; force a second full OpenUi on first open (client race).
+            ScheduleOpenUi(player, 0.25f);
             ulong id = player.userID;
-            timer.Once(0.32f, () =>
+            timer.Once(0.55f, () =>
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p == null || !p.IsConnected || !CanUseMenu(p))
@@ -1083,8 +1086,10 @@ namespace Oxide.Plugins
                 if (!IsOpen(p))
                 {
                     OpenUi(p);
+                    _craftLayoutPass.Add(id);
                     return;
                 }
+                // Always rebuild once per connect/session first mount after Rust client patches.
                 if (_craftLayoutPass.Add(id))
                     OpenUi(p);
             });

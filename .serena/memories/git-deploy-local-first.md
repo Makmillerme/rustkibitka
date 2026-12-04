@@ -1,14 +1,14 @@
 # Deploy workflow (local-first)
 
-## Rule
-Develop on PC → `git commit` / `git push` → VPS `bash /opt/rustkibitka-src/deploy/vps-update.sh`.
-**Do not** SCP plugins to `/opt/rustkibitka/carbon/plugins` in the normal Agent flow.
-
-## Why ALL plugins used to reload
-`plugin-organizer.sh` previously `cp -f` every file → new mtime → Carbon recompiles/reloads **all** plugins (RAM spike / OOM risk).
-**Fixed 2026-12-03:** organizer `cmp -s` / hash skip — only changed files are copied.
+## Rule (alwaysApply)
+`.cursor/rules/local-first-then-vps.mdc` — фічі/фікси **спочатку** на `server/runtime`; VPS лише після локальної перевірки або явного «викладай на VPS».
 
 ## Paths
+- Local: `server/runtime/` + `deploy/local-*.ps1`
 - Live: `/opt/rustkibitka`
-- Git: `/opt/rustkibitka-src`
-- Script: `deploy/vps-update.sh`
+- Git clone: `/opt/rustkibitka-src`
+- Script: `deploy/vps-update.sh` (organizer `cmp -s` — лише змінені файли)
+
+## Exceptions
+- Protocol mismatch / Steam update on the host that rejects clients
+- Read-only VPS diagnostics

@@ -30,4 +30,5 @@ alwaysApply: true
 - **user-serena** — код; **user-sequential-thinking** — план; **user-postgres-ops** — лише read-only на спільному VPS, без drop.
 - Не використовуй shadcn / next-devtools / shadcnspace для цього репо.
 
+Дотримуйся [local-first-then-vps.mdc](local-first-then-vps.mdc): спочатку локалка, VPS лише після перевірки.
 Дотримуйся [vps-cohabitation-safety.mdc](vps-cohabitation-safety.mdc).

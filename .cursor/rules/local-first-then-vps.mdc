@@ -1,0 +1,27 @@
+---
+description: Спочатку локальний dedicated; VPS лише після перевірки
+alwaysApply: true
+---
+
+# Local-first → потім VPS
+
+## Обовʼязковий порядок
+
+1. **Локально** (`server/runtime/`, `deploy/local-install.ps1`, `deploy/local-start.ps1`, `c.reload`):
+   - усі фічі, фікси плагінів, зміни CUI, API після патчу Rust;
+   - перевірка в грі / Carbon log (немає `Failed compiling`).
+2. **VPS** (`scp` / `bash /opt/rustkibitka-src/deploy/vps-update.sh` / `systemctl restart rustkibitka`) — **лише після** локального OK **або** явної фрази користувача «викладай на VPS» / «деплой».
+
+## Заборонено за замовчуванням
+
+- Стрибати одразу на VPS з правками плагінів «бо так швидше».
+- `scp` у `/opt/rustkibitka/carbon/plugins` до локальної перевірки.
+
+## Винятки
+
+- **Аварія протоколу** (`Wrong Connection Protocol`) — оновлення Steam/Carbon на тому хості, куди не заходять.
+- **Read-only** на VPS: логи, `docker ps`, healthcheck (без деплою коду).
+
+## Після VPS
+
+Короткий звіт cohabitation ([vps-cohabitation-safety.mdc](vps-cohabitation-safety.mdc)): що перевірено / змінено; сайт і Postgres не чіпати.

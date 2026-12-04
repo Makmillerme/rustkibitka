@@ -1,7 +1,6 @@
-# CraftMenu layout (2026-12-03)
+# CraftMenu first-open
 
-## LeftShift
-- 0.4.30: LeftShift=70 — занадто сильно вліво (user).
-- **0.4.31: LeftShift=18** — легкий зсув усього UiMain.
-
-FramePad=8 рівний. Live-sync: `mem:craftmenu-live-sync-2026-12-03`.
+## 0.4.33 (2026-12-04)
+- After Rust client patch: mount delays `0.25s` then forced rebuild `0.55s` via `_craftLayoutPass`.
+- `/craft` chat ACK open/close.
+- Parent still `Crafting` layer; native Clan/Contacts/Inventory hole unchanged.

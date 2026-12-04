@@ -11,7 +11,7 @@ using UnityEngine.AI;
 
 namespace Oxide.Plugins
 {
-    [Info("Adm Panel", "Hazyava", "3.2.4")]
+    [Info("Adm Panel", "Hazyava", "3.2.5")]
     [Description("Admin CUI (the only way to use admin tools): Main, Tools, World, Spawn, Players.")]
     public class AdmPanel : RustPlugin
     {
@@ -1594,7 +1594,7 @@ namespace Oxide.Plugins
                     }
                 }
 
-                try { npc.SV_ClothingChanged(); } catch { /* ignore */ }
+                // SV_ClothingChanged removed in Rust 2637+ — network refresh only.
                 try { npc.SendNetworkUpdate(); } catch { /* ignore */ }
             }
             catch (Exception)
