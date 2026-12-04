@@ -16,7 +16,7 @@ using UnityEngine;
 namespace Oxide.Plugins;
 
 /// <summary>Draws a round minimap with zoom buttons in the top right of every player's screen.</summary>⁠​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌‌‌​​​​‌‌​‌‌​‌​‌‌​‌‌‌‌​‌‌​​‌​​​‌‌‌​​‌‌​​‌​‌‌‌‌​‌‌​‌‌​‌​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​‌​​‌​‌‌​‌‌​‌​‌‌​​​​‌​‌‌‌​​​​​​‌​‌‌​‌​‌‌‌​​‌​​‌‌​‌‌‌‌​‌‌‌​‌​‌​‌‌​‌‌‌​​‌‌​​‌​​​​‌​‌‌‌‌​​‌‌​​​‌​​‌​‌‌‌​​​‌‌​​​​​​‌​‌‌‌​​​‌‌‌​​​⁠
-[Info("MiniMapRound", "MiX apps / rustkibitka", "1.6.1")]
+[Info("MiniMapRound", "MiX apps / rustkibitka", "1.7.0")]
 [Description("A round map in the top right, with round buttons under it. Uses the vanilla map render.")]
 public class MiniMapRound : RustPlugin
 {
@@ -92,10 +92,17 @@ public class MiniMapRound : RustPlugin
 
     private class Spot
     {
-        public string Name;
+        public string Token;
+        public string English;
         public float X;
         public float Y;
     }
+
+    /// <summary>lang → token → text from assets/localization (Facepunch game strings).</summary>
+    private readonly Dictionary<string, Dictionary<string, string>> _phrases =
+        new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<ulong, string> _spotLang = new Dictionary<ulong, string>();
+    private bool _phrasesTried;
     #endregion
 
     #region Config
@@ -332,6 +339,7 @@ public class MiniMapRound : RustPlugin
         _view.Remove(id);
         _pin.Remove(id);
         _grid.Remove(id);
+        _spotLang.Remove(id);
     }
 
     private void Unload()
@@ -378,7 +386,8 @@ public class MiniMapRound : RustPlugin
         if (!_ready) return;
         BuildArrows();
         CollectSpots();
-        Puts("MiniMapRound ready, " + (bytes.Length / 1024) + " KB, " + _spots.Count + " monuments, vanilla render: " + (_sea != DefaultSea) + ".");
+        LoadGamePhrases();
+        Puts("MiniMapRound ready, " + (bytes.Length / 1024) + " KB, " + _spots.Count + " monuments, langs: " + _phrases.Count + ", vanilla render: " + (_sea != DefaultSea) + ".");
         foreach (var player in BasePlayer.activePlayerList) Show(player);
         if (_timer != null) _timer.Destroy();
         _timer = timer.Every(_config.Refresh, Refresh);
@@ -489,16 +498,124 @@ public class MiniMapRound : RustPlugin
         foreach (var monument in list)
         {
             if (monument == null || !monument.shouldDisplayOnMap) continue;
-            var name = monument.displayPhrase != null ? monument.displayPhrase.english : null;
-            if (string.IsNullOrWhiteSpace(name)) continue;
+            var phrase = monument.displayPhrase;
+            if (phrase == null) continue;
+            var english = phrase.english;
+            var token = phrase.token;
+            if (string.IsNullOrWhiteSpace(english) && string.IsNullOrWhiteSpace(token)) continue;
             var pos = monument.transform.position;
             _spots.Add(new Spot
             {
-                Name = name.Trim(),
+                Token = string.IsNullOrWhiteSpace(token) ? null : token.Trim(),
+                English = string.IsNullOrWhiteSpace(english) ? null : english.Trim(),
                 X = Mathf.Clamp01(pos.x / wide + 0.5f),
                 Y = Mathf.Clamp01(pos.z / deep + 0.5f)
             });
         }
+    }
+
+    /// <summary>Load Facepunch localization JSON from game asset bundles (same source as the client language).</summary>
+    private void LoadGamePhrases()
+    {
+        if (_phrasesTried) return;
+        _phrasesTried = true;
+        try
+        {
+            var backend = FileSystem.Backend as AssetBundleBackend;
+            if (backend == null || backend.files == null)
+            {
+                PrintWarning("MiniMapRound: AssetBundleBackend unavailable — monument names stay English.");
+                return;
+            }
+
+            foreach (var pair in backend.files)
+            {
+                var path = pair.Key;
+                if (path == null || !path.StartsWith("assets/localization/", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var slash = path.LastIndexOf('/');
+                if (slash <= 0) continue;
+                var prev = path.LastIndexOf('/', slash - 1);
+                if (prev < 0) continue;
+                var language = path.Substring(prev + 1, slash - prev - 1);
+                if (string.IsNullOrEmpty(language) || language.Equals("editor", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var asset = pair.Value != null ? pair.Value.LoadAsset(path) as TextAsset : null;
+                if (asset == null || string.IsNullOrEmpty(asset.text)) continue;
+
+                Dictionary<string, string> tokens;
+                try
+                {
+                    tokens = JsonConvert.DeserializeObject<Dictionary<string, string>>(asset.text);
+                }
+                catch
+                {
+                    continue;
+                }
+                if (tokens == null || tokens.Count == 0) continue;
+
+                Dictionary<string, string> bag;
+                if (!_phrases.TryGetValue(language, out bag))
+                {
+                    bag = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    _phrases[language] = bag;
+                }
+                foreach (var kv in tokens)
+                {
+                    if (string.IsNullOrEmpty(kv.Key) || string.IsNullOrEmpty(kv.Value)) continue;
+                    bag[kv.Key] = kv.Value;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            PrintWarning("MiniMapRound: failed to load game localization — " + ex.Message);
+        }
+    }
+
+    private static string PlayerLanguage(BasePlayer player)
+    {
+        try
+        {
+            var conn = player != null && player.net != null ? player.net.connection : null;
+            if (conn != null)
+            {
+                if (conn.info != null)
+                {
+                    var fromInfo = conn.info.GetString("global.language", null);
+                    if (!string.IsNullOrWhiteSpace(fromInfo)) return fromInfo.Trim();
+                }
+                if (!string.IsNullOrWhiteSpace(conn.language)) return conn.language.Trim();
+            }
+        }
+        catch
+        {
+            /* ignore */
+        }
+        return "en";
+    }
+
+    private string SpotLabel(BasePlayer player, Spot spot)
+    {
+        if (spot == null) return string.Empty;
+        if (!_phrasesTried) LoadGamePhrases();
+
+        string text;
+        Dictionary<string, string> bag;
+        var lang = PlayerLanguage(player);
+        if (!string.IsNullOrEmpty(spot.Token))
+        {
+            if (_phrases.TryGetValue(lang, out bag) && bag.TryGetValue(spot.Token, out text) && !string.IsNullOrEmpty(text))
+                return text;
+            if (!lang.Equals("en", StringComparison.OrdinalIgnoreCase)
+                && _phrases.TryGetValue("en", out bag) && bag.TryGetValue(spot.Token, out text) && !string.IsNullOrEmpty(text))
+                return text;
+        }
+        return !string.IsNullOrEmpty(spot.English) ? spot.English : (spot.Token ?? string.Empty);
     }
     #endregion
 
@@ -671,7 +788,7 @@ public class MiniMapRound : RustPlugin
         Sea(c);
         string min, max;
         Sheet(nx, ny, zoom, size, out min, out max);
-        AddMap(c, min, max, player.userID);
+        AddMap(c, min, max, player);
         Ring(c);
         Buttons(c, player.userID);
     }
@@ -692,7 +809,7 @@ public class MiniMapRound : RustPlugin
 
     /// <summary>The map picture. Its children are two layers that cover it exactly, one with monument names and one with marks,
     /// so everything moves and clips together with the picture and a tick only has to move the picture.</summary>
-    private void AddMap(CuiElementContainer c, string min, string max, ulong id)
+    private void AddMap(CuiElementContainer c, string min, string max, BasePlayer player)
     {
         c.Add(new CuiElement
         {
@@ -704,10 +821,12 @@ public class MiniMapRound : RustPlugin
                 new CuiRectTransformComponent { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5", OffsetMin = min, OffsetMax = max }
             }
         });
+        var id = player.userID;
         if (WantSpots(id))
         {
-            AddSpots(c);
+            AddSpots(c, player);
             _spotsOn.Add(id);
+            _spotLang[id] = PlayerLanguage(player);
         }
         c.Add(Layer(MarksLayer, Map));
     }
@@ -717,13 +836,15 @@ public class MiniMapRound : RustPlugin
         return _config.ShowNames && _spots.Count > 0 && ZoomOf(id) >= NamesFromStep && !_noNames.Contains(id);
     }
 
-    private void AddSpots(CuiElementContainer c)
+    private void AddSpots(CuiElementContainer c, BasePlayer player)
     {
         c.Add(Layer(SpotsLayer, Map));
         var culture = CultureInfo.InvariantCulture;
         foreach (var spot in _spots)
         {
             var at = spot.X.ToString("0.####", culture) + " " + spot.Y.ToString("0.####", culture);
+            var label = SpotLabel(player, spot);
+            if (string.IsNullOrEmpty(label)) continue;
             c.Add(new CuiElement
             {
                 Parent = SpotsLayer,
@@ -738,7 +859,7 @@ public class MiniMapRound : RustPlugin
                 Parent = SpotsLayer,
                 Components =
                 {
-                    new CuiTextComponent { Text = spot.Name, FontSize = 8, Align = TextAnchor.MiddleCenter, Color = "1 1 1 0.95" },
+                    new CuiTextComponent { Text = label, FontSize = 8, Align = TextAnchor.MiddleCenter, Color = "1 1 1 0.95" },
                     new CuiOutlineComponent { Color = "0 0 0 0.95", Distance = "0.6 0.6" },
                     new CuiRectTransformComponent { AnchorMin = at, AnchorMax = at, OffsetMin = "-50 3", OffsetMax = "50 15" }
                 }
@@ -752,16 +873,34 @@ public class MiniMapRound : RustPlugin
     {
         var id = player.userID;
         var want = WantSpots(id);
-        if (want == _spotsOn.Contains(id)) return;
+        var lang = PlayerLanguage(player);
+        string priorLang;
+        var langChanged = want && _spotsOn.Contains(id)
+            && _spotLang.TryGetValue(id, out priorLang) && !string.Equals(priorLang, lang, StringComparison.OrdinalIgnoreCase);
+        if (langChanged)
+        {
+            Kill(player, SpotsLayer);
+            Kill(player, MarksLayer);
+            _spotsOn.Remove(id);
+            _spotLang.Remove(id);
+            _marks.Remove(id);
+        }
+        else if (want == _spotsOn.Contains(id))
+        {
+            return;
+        }
+
         if (!want)
         {
             _spotsOn.Remove(id);
+            _spotLang.Remove(id);
             Kill(player, SpotsLayer);
             return;
         }
         Kill(player, MarksLayer);
-        AddSpots(c);
+        AddSpots(c, player);
         _spotsOn.Add(id);
+        _spotLang[id] = lang;
         c.Add(Layer(MarksLayer, Map));
         _marks.Remove(id);
         DiffMarks(c, player, CollectWorld());
@@ -1104,7 +1243,10 @@ public class MiniMapRound : RustPlugin
         var grid = MapHelper.PositionToString(player.transform.position);
         var dotMoved = panned || !SameValue(_pin, player.userID, dot);
         var gridMoved = !SameValue(_grid, player.userID, grid);
-        if (!dotMoved && !gridMoved) return;
+        var before = c.Count;
+        // Also rebuild monument labels when the client language changes.
+        SyncSpots(c, player);
+        if (!dotMoved && !gridMoved && c.Count == before) return;
         if (dotMoved)
         {
             Token(c, OnWindow(nx, zoom), OnWindow(ny, zoom), player, true);
