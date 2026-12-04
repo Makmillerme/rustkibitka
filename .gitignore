@@ -46,6 +46,8 @@ third_party/paid/**/*.cs
 .cursor/skills/*
 !.cursor/skills/strategic-planning/
 !.cursor/skills/strategic-planning/**
+!.cursor/skills/rust-docs-mcp/
+!.cursor/skills/rust-docs-mcp/**
 .cursor/scripts/
 .cursor/tmp*
 .cursor/mcp.json
