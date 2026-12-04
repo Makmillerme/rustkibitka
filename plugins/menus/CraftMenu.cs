@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.37")]
+    [Info("CraftMenu", "rustkibitka", "0.4.38")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -117,11 +117,14 @@ namespace Oxide.Plugins
         private readonly Dictionary<ulong, Timer> _refreshDebounce = new Dictionary<ulong, Timer>();
         private readonly Dictionary<ulong, ShieldWatch> _look = new Dictionary<ulong, ShieldWatch>();
         private readonly HashSet<ulong> _tipShown = new HashSet<ulong>();
+        private readonly HashSet<ulong> _gridRelayoutBusy = new HashSet<ulong>();
 
         private class ShieldWatch
         {
             public Quaternion Eyes = Quaternion.identity;
             public bool Still;
+            /// <summary>True after grid relayout for this look-freeze session.</summary>
+            public bool GridRelayoutDone;
         }
 
         private class ConfigData
@@ -304,7 +307,7 @@ namespace Oxide.Plugins
                     ArmPlayer(player);
             });
             // Client deletes Crafting-layer CUI when that screen closes — reinstall so the next Q works.
-            timer.Every(0.5f, ReArmClosedMenus);
+            timer.Every(0.25f, ReArmClosedMenus);
         }
 
         private void OnPlayerConnected(BasePlayer player)
@@ -325,6 +328,19 @@ namespace Oxide.Plugins
         }
 
         private void OnPlayerSleepEnded(BasePlayer player) => ArmPlayer(player);
+
+        /// <summary>Backup relayout on input (covers Q while already look-frozen / AFK).</summary>
+        private void OnPlayerInput(BasePlayer player, InputState input)
+        {
+            if (player == null || input == null || !IsOpen(player)) return;
+            if (!input.WasJustPressed(BUTTON.FIRE_PRIMARY)
+                && !input.WasJustPressed(BUTTON.FIRE_SECONDARY)
+                && !input.WasJustPressed(BUTTON.RELOAD)
+                && !input.WasJustPressed(BUTTON.USE)
+                && !input.WasJustPressed(BUTTON.JUMP))
+                return;
+            ScheduleGridRelayout(player);
+        }
 
         /// <summary>Pre-install menu on Crafting layer. Q (client-only) creates that layer and our CUI shows with it.</summary>
         private void ArmPlayer(BasePlayer player)
@@ -1087,12 +1103,12 @@ namespace Oxide.Plugins
                     return;
                 if (!IsOpen(p))
                 {
-                    OpenUi(p);
+                    OpenUi(p, scheduleRelayout: true);
                     _craftLayoutPass.Add(id);
                     return;
                 }
                 if (_craftLayoutPass.Add(id))
-                    OpenUi(p);
+                    OpenUi(p, scheduleRelayout: true);
             });
         }
 
@@ -1104,7 +1120,7 @@ namespace Oxide.Plugins
             {
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p != null && p.IsConnected && CanUseMenu(p))
-                    OpenUi(p);
+                    OpenUi(p, scheduleRelayout: true);
             });
         }
 
@@ -2216,18 +2232,27 @@ namespace Oxide.Plugins
                 bool still = ang < 6f;
                 watch.Still = still;
                 watch.Eyes = player.eyes.rotation;
-                // Leaving look-freeze usually means craft/inventory closed; client may have wiped Crafting CUI
-                // while server still had _open — soft-clear then reinstall for the next Q.
+
+                // Entered look-freeze ≈ craft/inventory UI up: remount on live Crafting layer + ScrollView relayout.
+                // ArmPlayer OpenUi alone is too early (no Crafting yet) — that is why Q showed a shifted grid.
+                if (!wasStill && still && !watch.GridRelayoutDone)
+                {
+                    watch.GridRelayoutDone = true;
+                    OpenUi(player, scheduleRelayout: true);
+                }
+
+                // Leaving look-freeze: client wiped Crafting CUI — soft-clear and pre-arm for next Q (no early relayout).
                 if (wasStill && !still)
                 {
+                    watch.GridRelayoutDone = false;
                     if (IsOpen(player))
                         _open.Remove(player.userID);
-                    OpenUi(player);
+                    OpenUi(player, scheduleRelayout: false);
                 }
             }
         }
 
-        private void OpenUi(BasePlayer player)
+        private void OpenUi(BasePlayer player, bool scheduleRelayout = false)
         {
             if (player == null || !_config.Enabled) return;
             UiState st = GetState(player);
@@ -2294,20 +2319,23 @@ namespace Oxide.Plugins
             st.TrackedWorkbench = GetWorkbenchLevel(player);
             st.LiveSig = BuildLiveSignature(player, st);
             EnsureBenchWatch(player);
-            // Crafting-layer ScrollView often lays out ContentTransform wrong until the client
-            // finishes the parent rect — same as "any click redraws grid and it snaps". Relayout twice.
-            ScheduleGridRelayout(player);
+            // Only when Crafting layer is already up (/craft delayed OpenUi). Q path uses look-freeze → ScheduleGridRelayout.
+            if (scheduleRelayout)
+                ScheduleGridRelayout(player);
         }
 
         /// <summary>
-        /// Rust CUI ScrollView: first paint on Crafting can shift content until interaction.
-        /// Docs: ContentTransform + VerticalNormalizedPosition; deferred redraw matches click-fix.
+        /// Rust CUI ScrollView: first paint on Crafting shifts ContentTransform until interaction.
+        /// Must run AFTER the craft screen exists (look-freeze or delayed /craft mount).
         /// </summary>
         private void ScheduleGridRelayout(BasePlayer player)
         {
             if (player == null) return;
             ulong id = player.userID;
-            float[] delays = { 0.08f, 0.22f };
+            if (!_gridRelayoutBusy.Add(id)) return;
+            timer.Once(0.7f, () => _gridRelayoutBusy.Remove(id));
+
+            float[] delays = { 0.05f, 0.12f, 0.28f, 0.5f };
             for (int i = 0; i < delays.Length; i++)
             {
                 float delay = delays[i];
@@ -2316,7 +2344,7 @@ namespace Oxide.Plugins
                     BasePlayer p = BasePlayer.FindByID(id);
                     if (!IsOpen(p)) return;
                     UiState st = GetState(p);
-                    st.GridSig = null; // force DrawGrid even if entries unchanged
+                    st.GridSig = null;
                     DrawGrid(p, st);
                 });
             }
