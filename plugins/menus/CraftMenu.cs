@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Network;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Game.Rust.Cui;
@@ -9,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.34")]
+    [Info("CraftMenu", "rustkibitka", "0.4.35")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -1097,13 +1098,27 @@ namespace Oxide.Plugins
             timer.Once(0.4f, () => _ignoreCraftToggleCmd.Remove(id));
         }
 
-        /// <summary>Q / client inventory.togglecrafting — keep Overall in sync without double-toggle.</summary>
-        private object OnClientCommand(BasePlayer player, string command)
+        /// <summary>
+        /// Official hook: OnClientCommand(Connection, string) — NOT (BasePlayer, string).
+        /// Q sends inventory.togglecrafting; we mount/dismount Overall and leave native alone (return null).
+        /// </summary>
+        private object OnClientCommand(Connection connection, string text)
         {
-            if (player == null || string.IsNullOrEmpty(command))
+            if (connection == null || string.IsNullOrEmpty(text))
                 return null;
-            if (command.IndexOf("inventory.togglecrafting", StringComparison.OrdinalIgnoreCase) < 0)
+
+            BasePlayer player = connection.player as BasePlayer;
+            if (player == null || !player.IsConnected || !CanUseMenu(player))
                 return null;
+
+            string cmd = text.Trim();
+            bool isCraftToggle = cmd.StartsWith("inventory.togglecrafting", StringComparison.OrdinalIgnoreCase);
+            bool isInvToggle = !isCraftToggle
+                && cmd.StartsWith("inventory.toggle", StringComparison.OrdinalIgnoreCase);
+
+            if (!isCraftToggle && !isInvToggle)
+                return null;
+
             if (_ignoreCraftToggleCmd.Contains(player.userID))
                 return null;
 
@@ -1113,6 +1128,15 @@ namespace Oxide.Plugins
                 BasePlayer p = BasePlayer.FindByID(id);
                 if (p == null || !p.IsConnected || !CanUseMenu(p))
                     return;
+
+                if (isInvToggle)
+                {
+                    // Inventory tab / Tab key — close stuck Overall if craft chrome went away.
+                    if (IsOpen(p))
+                        CloseUi(p);
+                    return;
+                }
+
                 if (IsOpen(p))
                     CloseUi(p);
                 else
