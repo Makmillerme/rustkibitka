@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CraftMenu", "rustkibitka", "0.4.36")]
+    [Info("CraftMenu", "rustkibitka", "0.4.37")]
     [Description("Native-style CUI craft menu (/craft): default client items, owned DLC, stats, top tabs.")]
     public class CraftMenu : RustPlugin
     {
@@ -2294,6 +2294,32 @@ namespace Oxide.Plugins
             st.TrackedWorkbench = GetWorkbenchLevel(player);
             st.LiveSig = BuildLiveSignature(player, st);
             EnsureBenchWatch(player);
+            // Crafting-layer ScrollView often lays out ContentTransform wrong until the client
+            // finishes the parent rect — same as "any click redraws grid and it snaps". Relayout twice.
+            ScheduleGridRelayout(player);
+        }
+
+        /// <summary>
+        /// Rust CUI ScrollView: first paint on Crafting can shift content until interaction.
+        /// Docs: ContentTransform + VerticalNormalizedPosition; deferred redraw matches click-fix.
+        /// </summary>
+        private void ScheduleGridRelayout(BasePlayer player)
+        {
+            if (player == null) return;
+            ulong id = player.userID;
+            float[] delays = { 0.08f, 0.22f };
+            for (int i = 0; i < delays.Length; i++)
+            {
+                float delay = delays[i];
+                timer.Once(delay, () =>
+                {
+                    BasePlayer p = BasePlayer.FindByID(id);
+                    if (!IsOpen(p)) return;
+                    UiState st = GetState(p);
+                    st.GridSig = null; // force DrawGrid even if entries unchanged
+                    DrawGrid(p, st);
+                });
+            }
         }
 
         private void DrawCats(BasePlayer player, UiState st)
@@ -2421,6 +2447,8 @@ namespace Oxide.Plugins
             float needed = rows <= 0 ? viewH : Mathf.Max(1f, rows * (cell + gap) - gap);
             float contentH = Mathf.Max(viewH, needed);
 
+            // Oxide docs ScrollView: top-anchored content + Pivot + VerticalNormalizedPosition=1.
+            // Stretch Anchors (0–1 width) on first Crafting-layer frame often shift cells left until click.
             ui.Add(new CuiElement
             {
                 Parent = name,
@@ -2433,18 +2461,29 @@ namespace Oxide.Plugins
                         Horizontal = false,
                         MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
                         Inertia = true,
+                        Elasticity = 0.25f,
                         DecelerationRate = 0.15f,
                         ScrollSensitivity = 30f,
+                        VerticalNormalizedPosition = 1f,
+                        HorizontalNormalizedPosition = 0f,
                         ContentTransform = new CuiRectTransform
                         {
                             AnchorMin = "0 1",
-                            AnchorMax = "1 1",
+                            AnchorMax = "0 1",
+                            Pivot = "0 1",
                             OffsetMin = "0 " + F(-contentH),
-                            OffsetMax = "0 0"
+                            OffsetMax = F(viewW) + " 0"
                         },
                         VerticalScrollbar = Scrollbar()
                     },
-                    Inset(pad)
+                    new CuiRectTransformComponent
+                    {
+                        AnchorMin = "0 0",
+                        AnchorMax = "1 1",
+                        OffsetMin = F(pad) + " " + F(pad),
+                        OffsetMax = F(-pad) + " " + F(-pad),
+                        Pivot = "0.5 1"
+                    }
                 }
             });
 
